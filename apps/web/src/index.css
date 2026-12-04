@@ -819,6 +819,33 @@ body {
 }
 
 /* ==========================================
+   DRAWER TEXT SELECTION (touch)
+   vaul only disables text selection inside drawers for
+   (hover: hover) and (pointer: fine) pointers, which never
+   matches phones: there, drawer text stays selectable and
+   Safari's text-selection path consumes taps that land on
+   it (together with vaul's `touch-action: none`), so the
+   row's click never fires — picker rows were impossible to
+   tap on mobile (emilkowalski/vaul#652). Mirror vaul's rule
+   for touch pointers; keep fields selectable so inputs stay
+   usable.
+   ========================================== */
+
+@media (hover: none), (pointer: coarse) {
+  [data-vaul-drawer] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  [data-vaul-drawer] input,
+  [data-vaul-drawer] textarea,
+  [data-vaul-drawer] [contenteditable] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+/* ==========================================
    REDUCED MOTION
    Disable non-essential animation and transition for users who ask for it.
    Duration is collapsed rather than zeroed so fill-mode end states still

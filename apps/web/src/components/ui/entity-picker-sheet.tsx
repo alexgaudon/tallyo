@@ -92,9 +92,11 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
   );
 
   const close = useCallback(() => {
+    // Only flip `open`: keeping `config` (and the search text) mounted lets
+    // the sheet play its exit animation instead of ripping the content out
+    // mid-tap, which read as a hard flicker on mobile selections. The next
+    // `openPicker` call replaces both before the sheet reopens.
     setOpen(false);
-    setSearch("");
-    setConfig(null);
   }, []);
 
   const openPicker = useCallback(
@@ -108,10 +110,7 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
 
   const sortedEntities = useMemo(() => {
     if (!config) return [];
-    return sortWithPriority(
-      config.entities,
-      config.prioritizeEntityIds ?? [],
-    );
+    return sortWithPriority(config.entities, config.prioritizeEntityIds ?? []);
   }, [config]);
 
   const filteredEntities = useMemo(
