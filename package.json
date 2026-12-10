@@ -25,12 +25,13 @@
 		"db:refresh": "vp run --filter server db:refresh"
 	},
 	"devDependencies": {
-		"vite-plus": "^1.7.0"
+		"vite-plus": "1.9.0"
 	},
 	"overrides": {
+		"@types/react": "^19.3.3",
 		"diff": "8.0.4",
 		"esbuild": "^0.28.2",
-		"vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000"
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
 	},
 	"packageManager": "npm@10.8.2"
 }

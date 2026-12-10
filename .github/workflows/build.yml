@@ -25,8 +25,12 @@ jobs:
     - name: Install dependencies
       run: vp install
 
+    # Not `vp run -r build`: `-r` also selects the workspace root, whose `build`
+    # script is itself a nested `vp run`. Both would then build the web app
+    # concurrently, and the vite command lock added in vite-plus-core 8.4.0
+    # fails the second build. Filter the two app workspaces directly instead.
     - name: Build
-      run: vp run -r build
+      run: vp run --filter web --filter server build
 
     # Type errors block the build on purpose. While this was advisory, a bad
     # `ClassNames` key in the calendar component sat on main for weeks because
