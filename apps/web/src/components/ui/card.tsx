@@ -1,6 +1,6 @@
-import { type ComponentProps } from "react"
+import { type ComponentProps } from "react";
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
 function Card({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -8,11 +8,11 @@ function Card({ className, ...props }: ComponentProps<"div">) {
       data-slot="card"
       className={cn(
         "bg-card text-card-foreground flex flex-col gap-4 border border-border rounded-xl shadow-soft transition-shadow duration-300 hover:shadow-soft-lg",
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
 function CardHeader({ className, ...props }: ComponentProps<"div">) {
@@ -21,11 +21,11 @@ function CardHeader({ className, ...props }: ComponentProps<"div">) {
       data-slot="card-header"
       className={cn(
         "grid auto-rows-min grid-rows-[auto_auto] items-start gap-2 px-6 pt-6 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-6",
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
 function CardTitle({ className, ...props }: ComponentProps<"div">) {
@@ -35,7 +35,7 @@ function CardTitle({ className, ...props }: ComponentProps<"div">) {
       className={cn("leading-none font-semibold tracking-tight", className)}
       {...props}
     />
-  )
+  );
 }
 
 function CardDescription({ className, ...props }: ComponentProps<"div">) {
@@ -45,7 +45,7 @@ function CardDescription({ className, ...props }: ComponentProps<"div">) {
       className={cn("text-muted-foreground text-sm leading-relaxed", className)}
       {...props}
     />
-  )
+  );
 }
 
 function CardAction({ className, ...props }: ComponentProps<"div">) {
@@ -54,11 +54,11 @@ function CardAction({ className, ...props }: ComponentProps<"div">) {
       data-slot="card-action"
       className={cn(
         "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
 function CardContent({ className, ...props }: ComponentProps<"div">) {
@@ -68,7 +68,7 @@ function CardContent({ className, ...props }: ComponentProps<"div">) {
       className={cn("px-6 pb-6", className)}
       {...props}
     />
-  )
+  );
 }
 
 function CardFooter({ className, ...props }: ComponentProps<"div">) {
@@ -77,11 +77,11 @@ function CardFooter({ className, ...props }: ComponentProps<"div">) {
       data-slot="card-footer"
       className={cn(
         "flex items-center px-6 pt-4 border-t border-border [.border-t]:pt-4",
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
 export {
@@ -92,4 +92,4 @@ export {
   CardAction,
   CardDescription,
   CardContent,
-}
+};

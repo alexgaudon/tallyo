@@ -15,7 +15,7 @@ function CardListItem({
       className={cn(
         "bg-card flex items-center justify-between p-4 hover:bg-muted/50 transition-colors flex-1 cursor-pointer w-full text-left rounded-lg",
         !isLast && "mb-1",
-        className
+        className,
       )}
       onClick={onClick}
       {...props}
@@ -47,11 +47,7 @@ function CardListEmpty({
   );
 }
 
-function CardList({
-  className,
-  children,
-  ...props
-}: ComponentProps<"div">) {
+function CardList({ className, children, ...props }: ComponentProps<"div">) {
   return (
     <div
       data-slot="card-list"

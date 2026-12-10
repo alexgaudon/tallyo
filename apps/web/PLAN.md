@@ -6,16 +6,16 @@ Branch: `exp/drastic-changes`.
 
 This plan drove the `exp/drastic-changes` branch. All phases landed:
 
-| Phase | What shipped |
-| --- | --- |
-| 0 | `Panel`, `ChartFrame` primitives; `/dev/primitives` review route |
-| 1 | `routes/_app.tsx` single auth gate; routes moved under `_app/`; `lib/nav.ts` |
-| 2 | `lib/transaction-view.ts` + loader-owned ledger lens (`LedgerView`, one responsive row, `useTransactionMutations`) |
-| 3 | Dashboard as a canvas over `dashboard.getCanvasOverview` |
-| 4 | `EntityPicker`; `/taxonomy` lens; `/merchants` + `/categories` retired to redirects |
-| 5 | `/reports` as the ledger view + `getViewSummary`; `transaction-report.tsx` deleted |
-| 6 | Settings/signin/public restyle; dead-code sweep |
-| R0–R3 | Soft-glass tokens; new shell + ⌘K palette; canvas lenses; motion vocabulary |
+| Phase | What shipped                                                                                                                      |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | `Panel`, `ChartFrame` primitives; `/dev/primitives` review route                                                                  |
+| 1     | `routes/_app.tsx` single auth gate; routes moved under `_app/`; `lib/nav.ts`                                                      |
+| 2     | `lib/transaction-view.ts` + loader-owned ledger lens (`LedgerView`, one responsive row, `useTransactionMutations`)                |
+| 3     | Dashboard as a canvas over `dashboard.getCanvasOverview`                                                                          |
+| 4     | `EntityPicker`; `/taxonomy` lens; `/merchants` + `/categories` retired to redirects                                               |
+| 5     | `/reports` as the ledger view + `getViewSummary`; `transaction-report.tsx` deleted                                                |
+| 6     | Settings/signin/public restyle; dead-code sweep                                                                                   |
+| R0–R3 | Soft-glass tokens; new shell + ⌘K palette; canvas lenses; motion vocabulary                                                       |
 | Fixes | Postgres alias bug in `buildTransactionWhere`; row edits no longer remount/scroll; mobile burger side nav; collapsed lens filters |
 
 ### Known gaps / follow-ups
@@ -49,7 +49,7 @@ dashboard drill-downs are URL links into the ledger. Three implementations of th
 idea.
 
 So the rewrite is: **one transaction view model, one query engine, and a canvas that
-composes views into panels.** "Pages" disappear; what remains are *lenses* over the same
+composes views into panels.** "Pages" disappear; what remains are _lenses_ over the same
 data.
 
 ```
@@ -151,7 +151,7 @@ export const Route = createFileRoute("/_app/ledger")({
 });
 ```
 
-Because the loader ensures and the component `useSuspenseQuery`s the *same* options, you
+Because the loader ensures and the component `useSuspenseQuery`s the _same_ options, you
 get loader-owned initial data **and** reactive cache updates, with no `isLoading` branches
 anywhere. `DelayedLoading`, the `isLoading={false}` prop at `transactions.tsx:424`, and the
 double-fetch all vanish.
@@ -185,15 +185,15 @@ export function optimisticListMutation<TVars>(
 
 ## 4. One primitive per concept
 
-| Concept | Today | After |
-| --- | --- | --- |
-| Entity selection | `entity-select`, `entity-picker-sheet`, `multi-entity-select`, `merchant-select`, `category-select`, `merchant-multi-select`, `category-multi-select` | one `EntityPicker` (`kind`, `multiple`, `allowCreate`, `allowEdit`, `allowMerge`); mobile sheet + desktop command internally |
-| Panel / section | `card`, `section`, `card-list`, dashboard `SectionPanel` | one `Panel` |
-| Date / relative time | 3 implementations, 2 conflicting "upcoming" thresholds | one `lib/dates.ts` |
-| Empty state | duplicated JSX in `transactions-table.tsx:178` & `:384` | one `<EmptyState>` |
-| Charts | `@tanstack/charts` pie + raw d3-sankey | shared `ChartFrame` (theme, tooltip, privacy, legend, a11y); one rendering approach |
-| Privacy mode | `CurrencyAmount` + manual `formatValueWithPrivacy` in Sankey | a formatting layer all numeric output goes through |
-| Nav | arrays + active logic duplicated in `top-nav` & `mobile-nav-drawer` | one `nav.ts` config consumed by rail, sheets, and command palette |
+| Concept              | Today                                                                                                                                                 | After                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Entity selection     | `entity-select`, `entity-picker-sheet`, `multi-entity-select`, `merchant-select`, `category-select`, `merchant-multi-select`, `category-multi-select` | one `EntityPicker` (`kind`, `multiple`, `allowCreate`, `allowEdit`, `allowMerge`); mobile sheet + desktop command internally |
+| Panel / section      | `card`, `section`, `card-list`, dashboard `SectionPanel`                                                                                              | one `Panel`                                                                                                                  |
+| Date / relative time | 3 implementations, 2 conflicting "upcoming" thresholds                                                                                                | one `lib/dates.ts`                                                                                                           |
+| Empty state          | duplicated JSX in `transactions-table.tsx:178` & `:384`                                                                                               | one `<EmptyState>`                                                                                                           |
+| Charts               | `@tanstack/charts` pie + raw d3-sankey                                                                                                                | shared `ChartFrame` (theme, tooltip, privacy, legend, a11y); one rendering approach                                          |
+| Privacy mode         | `CurrencyAmount` + manual `formatValueWithPrivacy` in Sankey                                                                                          | a formatting layer all numeric output goes through                                                                           |
+| Nav                  | arrays + active logic duplicated in `top-nav` & `mobile-nav-drawer`                                                                                   | one `nav.ts` config consumed by rail, sheets, and command palette                                                            |
 
 **Inline taxonomy creation** is the unlock: `EntityPicker` can create/edit/merge a merchant
 or category without leaving the transaction. That is why taxonomy stops needing a page.
@@ -204,7 +204,7 @@ or category without leaving the transaction. That is why taxonomy stops needing 
 
 Design at 390px, scale up. Delete the dual render (table + card) entirely — one
 `TransactionRow` that becomes a stacked row on mobile and a table row on desktop via
-layout, not `md:hidden` / `hidden md:block` forks. Review mode is a *state of the ledger*
+layout, not `md:hidden` / `hidden md:block` forks. Review mode is a _state of the ledger_
 (`reviewState: unreviewed` + focused card), not a separate `md:hidden` tree. Unify
 breakpoints (today `md` / `lg` / `768` disagree everywhere: table-vs-card at `md`, nav and
 search at `lg`, review mode at `md`). One shell: bottom bar + sheets on mobile, left rail +
@@ -247,22 +247,22 @@ Aesthetic direction is still open (see below).
 
 The uncommitted refactor (`transaction-card`, `row-actions`, `transaction-fields`,
 `transaction-utils`, `use-quick-split`, `use-transaction-notes`, `review-mode`) is a
-tidy-up of the *old* shape. Port its good ideas (extracted row actions, notes hook) into
+tidy-up of the _old_ shape. Port its good ideas (extracted row actions, notes hook) into
 the new primitives and discard the dual-render structure.
 
 ---
 
 ## 8. Phasing (vertical slice first)
 
-| Phase | Output | Verify |
-| --- | --- | --- |
-| 0 | Design tokens + `Panel` / `EntityPicker` / `ChartFrame` / `EmptyState` primitives on a scratch route | Dev-only route at `/dev/primitives`, mobile + desktop |
-| 1 | `_app` layout, single auth gate, session in context, shell, command palette | Nav works; a new route is protected for free |
-| 2 | `TransactionView` + one ledger lens (loader-owned, one row component, review as state) | Replaces `/transactions`; drill-down from canvas works |
-| 3 | Canvas panels wired to views; delete dashboard's 6 duplicated queries | Dashboard is panels over one view |
-| 4 | Taxonomy as inline picker capability + `taxonomy` lens; delete `/merchants`, `/categories` pages | Create/edit/merge without leaving a transaction |
-| 5 | Reports as a saved view over the ledger; delete `transaction-report.tsx` | Parity with today's report filters |
-| 6 | Settings sheet, signin, public pages restyle; dead-code sweep | Full pass, `npm run check-types` |
+| Phase | Output                                                                                               | Verify                                                 |
+| ----- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 0     | Design tokens + `Panel` / `EntityPicker` / `ChartFrame` / `EmptyState` primitives on a scratch route | Dev-only route at `/dev/primitives`, mobile + desktop  |
+| 1     | `_app` layout, single auth gate, session in context, shell, command palette                          | Nav works; a new route is protected for free           |
+| 2     | `TransactionView` + one ledger lens (loader-owned, one row component, review as state)               | Replaces `/transactions`; drill-down from canvas works |
+| 3     | Canvas panels wired to views; delete dashboard's 6 duplicated queries                                | Dashboard is panels over one view                      |
+| 4     | Taxonomy as inline picker capability + `taxonomy` lens; delete `/merchants`, `/categories` pages     | Create/edit/merge without leaving a transaction        |
+| 5     | Reports as a saved view over the ledger; delete `transaction-report.tsx`                             | Parity with today's report filters                     |
+| 6     | Settings sheet, signin, public pages restyle; dead-code sweep                                        | Full pass, `npm run check-types`                       |
 
 Each phase is independently shippable; the branch can land as slices or one PR.
 
@@ -274,14 +274,14 @@ The hard parts already exist: `getTransactionReport` (`transactions.ts:550-765`)
 does multi-category, multi-merchant, amount-range, date-range, and reviewed filters. The
 work is unification, not invention.
 
-| Frontend plan item | Backend change |
-| --- | --- |
-| `TransactionView` | One query contract replacing `getUserTransactions` + `getTransactionReport` |
-| Reports folds into ledger | Delete `getTransactionReport`; move its summary to an aggregate |
-| Canvas panels | One `getCanvasOverview` replacing 6 dashboard calls |
-| Drill-down consistency | Shared WHERE builder used by ledger + every aggregate |
-| Inline taxonomy | Return shapes + keyword-on-assign + a taxonomy stats aggregate |
-| Saved views (open Q) | Only possible schema change: new `saved_views` table |
+| Frontend plan item        | Backend change                                                              |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `TransactionView`         | One query contract replacing `getUserTransactions` + `getTransactionReport` |
+| Reports folds into ledger | Delete `getTransactionReport`; move its summary to an aggregate             |
+| Canvas panels             | One `getCanvasOverview` replacing 6 dashboard calls                         |
+| Drill-down consistency    | Shared WHERE builder used by ledger + every aggregate                       |
+| Inline taxonomy           | Return shapes + keyword-on-assign + a taxonomy stats aggregate              |
+| Saved views (open Q)      | Only possible schema change: new `saved_views` table                        |
 
 ### 9.1 The one contract change: `getUserTransactions`
 
@@ -299,7 +299,10 @@ const transactionViewSchema = z.object({
   reviewState: z.enum(["all", "reviewed", "unreviewed"]).default("all"),
   withoutMerchant: z.boolean().optional(),
   amount: z
-    .object({ min: z.number().int().optional(), max: z.number().int().optional() })
+    .object({
+      min: z.number().int().optional(),
+      max: z.number().int().optional(),
+    })
     .optional(),
   sort: z.enum(["date", "amount"]).default("date"),
   page: z.number().min(1).default(1),
@@ -405,7 +408,7 @@ children with `splitFromId = <deleted id>`. Consequences:
   (`transactions.ts:490-498`).
 - `createdAt` / `updatedAt` are reset; the original's history is gone.
 
-`splitFromId` is *already* used as a group key (all children share it) — it just lies about
+`splitFromId` is _already_ used as a group key (all children share it) — it just lies about
 being a reference. Two honest options:
 
 **A. It's a group id, not a reference (recommended).** Rename to `splitGroupId`, index it:
@@ -485,18 +488,18 @@ taxonomy lens grows: `merchantKeyword.categoryId` as an override.
 
 ### 10.7 Migration summary
 
-| Change | Needed for the plan? | Migration cost |
-| --- | --- | --- |
-| `saved_views` table | Only if open decision #3 = real persistence | New table |
-| `split_group_id` rename + index (option A) | Strongly recommended | Rename col + index, no data rewrite |
-| `transaction.flow` / `excludedFromInsights` | Needed for honest `scope` semantics | Add column(s), backfill from category |
-| Category depth constraint | If 2-level UX is kept | Validation only (or none) |
-| Keyword normalization | Nice-to-have | Backfill lowercase + unique index |
-| `merchantKeyword.categoryId` | If taxonomy lens grows | Add nullable FK |
-| `timestamptz` / `$onUpdate` | Hygiene | Column type change, mechanical |
+| Change                                      | Needed for the plan?                        | Migration cost                        |
+| ------------------------------------------- | ------------------------------------------- | ------------------------------------- |
+| `saved_views` table                         | Only if open decision #3 = real persistence | New table                             |
+| `split_group_id` rename + index (option A)  | Strongly recommended                        | Rename col + index, no data rewrite   |
+| `transaction.flow` / `excludedFromInsights` | Needed for honest `scope` semantics         | Add column(s), backfill from category |
+| Category depth constraint                   | If 2-level UX is kept                       | Validation only (or none)             |
+| Keyword normalization                       | Nice-to-have                                | Backfill lowercase + unique index     |
+| `merchantKeyword.categoryId`                | If taxonomy lens grows                      | Add nullable FK                       |
+| `timestamptz` / `$onUpdate`                 | Hygiene                                     | Column type change, mechanical        |
 
 None of this changes the view engine's contract — the view sits on top. But §10.1 and
-§10.2 are best done *with* the rewrite, because the view engine is what exposes them.
+§10.2 are best done _with_ the rewrite, because the view engine is what exposes them.
 
 ---
 

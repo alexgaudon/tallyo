@@ -1,6 +1,6 @@
-import { type ComponentProps } from "react"
+import { type ComponentProps } from "react";
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
 function Input({ className, type, ...props }: ComponentProps<"input">) {
   return (
@@ -14,11 +14,11 @@ function Input({ className, type, ...props }: ComponentProps<"input">) {
         "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
         "aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/10",
         "md:text-sm",
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
-export { Input }
+export { Input };
