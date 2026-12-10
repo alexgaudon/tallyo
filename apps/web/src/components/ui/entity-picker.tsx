@@ -378,7 +378,6 @@ export function EntityPicker({
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={searchPlaceholder}
                 className="h-10 pl-9 text-base"
-                autoFocus
               />
             </div>
           </div>
