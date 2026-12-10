@@ -63,8 +63,8 @@
     "postcss": "^8.5.34",
     "server": "*",
     "tailwindcss": "^4.1.16",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8000",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
     "vite-plugin-pwa": "^2.0.0",
-    "vite-plus": "^1.9.0"
+    "vite-plus": "1.9.0"
   }
 }
