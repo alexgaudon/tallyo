@@ -158,7 +158,6 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={config.searchPlaceholder ?? "Search..."}
                   className="h-10 pl-9 text-base"
-                  autoFocus
                 />
               </div>
             </div>
