@@ -11,7 +11,8 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
-import { cn } from "@/lib/utils";
+import { useSession } from "@/lib/auth-client";
+import { cn, formatValueWithPrivacy } from "@/lib/utils";
 import type {
   DashboardPeriodComparison,
   DashboardStats,
@@ -28,9 +29,11 @@ function percentChange(current: number, expected: number): number | null {
 function ComparisonBadge({
   change,
   invertColor = false,
+  isPrivacyMode = false,
 }: {
   change: number;
   invertColor?: boolean;
+  isPrivacyMode?: boolean;
 }) {
   const isPositive = change > 0;
   const isNegative = change < 0;
@@ -51,7 +54,7 @@ function ComparisonBadge({
       {isPositive && <ArrowUpRight className="h-3 w-3" />}
       {isNegative && <ArrowDownRight className="h-3 w-3" />}
       {change > 0 ? "+" : ""}
-      {change}%
+      {formatValueWithPrivacy(`${change}%`, isPrivacyMode)}
     </span>
   );
 }
@@ -124,6 +127,8 @@ export function PeriodInsights({
   embedded?: boolean;
 }) {
   const [basis, setBasis] = useState<"average" | "previous">("average");
+  const { data: session } = useSession();
+  const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
   const noticeClassName = cn(
     "rounded-xl p-4 sm:p-5",
     embedded ? "bg-muted/20" : "border-dashed border-border/80 bg-muted/20",
@@ -289,7 +294,10 @@ export function PeriodInsights({
             }
             badge={
               incomeChange !== null ? (
-                <ComparisonBadge change={incomeChange} />
+                <ComparisonBadge
+                  change={incomeChange}
+                  isPrivacyMode={isPrivacyMode}
+                />
               ) : null
             }
             currentClassName="text-income"
@@ -306,7 +314,11 @@ export function PeriodInsights({
             }
             badge={
               expensesChange !== null ? (
-                <ComparisonBadge change={expensesChange} invertColor />
+                <ComparisonBadge
+                  change={expensesChange}
+                  invertColor
+                  isPrivacyMode={isPrivacyMode}
+                />
               ) : null
             }
             currentClassName="text-expense"
@@ -319,7 +331,12 @@ export function PeriodInsights({
             label="Transactions"
             current={s.totalTransactions}
             badge={
-              txChange !== null ? <ComparisonBadge change={txChange} /> : null
+              txChange !== null ? (
+                <ComparisonBadge
+                  change={txChange}
+                  isPrivacyMode={isPrivacyMode}
+                />
+              ) : null
             }
             currentClassName="text-foreground"
           />
@@ -329,10 +346,13 @@ export function PeriodInsights({
               <span className="h-3.5 w-3.5 rounded-full bg-savings/60 inline-block" />
             }
             label="Savings Rate"
-            current={`${savingsCur}%`}
+            current={formatValueWithPrivacy(`${savingsCur}%`, isPrivacyMode)}
             badge={
               savingsChange !== null ? (
-                <ComparisonBadge change={savingsChange} />
+                <ComparisonBadge
+                  change={savingsChange}
+                  isPrivacyMode={isPrivacyMode}
+                />
               ) : null
             }
             currentClassName="text-savings"
@@ -348,7 +368,11 @@ export function PeriodInsights({
               Projected month spend
             </span>
             {projectionChange !== null ? (
-              <ComparisonBadge change={projectionChange} invertColor />
+              <ComparisonBadge
+                change={projectionChange}
+                invertColor
+                isPrivacyMode={isPrivacyMode}
+              />
             ) : null}
           </div>
           <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">

@@ -4,6 +4,8 @@ import type {
   DashboardMerchantStats,
   DashboardPeriodComparison,
 } from "../../../../server/src/routers";
+import { useSession } from "@/lib/auth-client";
+import { formatValueWithPrivacy } from "@/lib/utils";
 import { Card } from "../ui/card";
 import { CardListEmpty } from "../ui/card-list";
 import { CurrencyAmount } from "../ui/currency-amount";
@@ -23,6 +25,8 @@ export function MerchantStats({
   onMerchantSelect?: (merchantId: string, title: string) => void;
 }) {
   const navigate = useNavigate();
+  const { data: session } = useSession();
+  const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
 
   const previousTotals = new Map(
     (previous ?? []).map((item) => [item.merchantId, item.totalAmount]),
@@ -90,7 +94,11 @@ export function MerchantStats({
                         }`}
                       >
                         {changePct > 0 ? "▲" : changePct < 0 ? "▼" : "—"}{" "}
-                        {Math.abs(changePct)}% vs last period
+                        {formatValueWithPrivacy(
+                          `${Math.abs(changePct)}%`,
+                          isPrivacyMode,
+                        )}{" "}
+                        vs last period
                       </span>
                     )}
                   </p>

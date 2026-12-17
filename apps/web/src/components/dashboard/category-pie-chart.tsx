@@ -12,8 +12,9 @@ import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
+import { useSession } from "@/lib/auth-client";
 import { getColorFromCategoryId } from "@/lib/chart-colors";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import type {
   DashboardCategoryData,
   DashboardPeriodComparison,
@@ -86,6 +87,8 @@ export function CategoryPieChart({
     number
   > | null>(null);
   const navigate = useNavigate();
+  const { data: session } = useSession();
+  const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
 
   const previousMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -314,14 +317,14 @@ export function CategoryPieChart({
               rows: [
                 {
                   label: "Amount",
-                  value: formatCurrency(point.datum.value),
+                  value: `${formatValueWithPrivacy(formatCurrency(point.datum.value), isPrivacyMode)}`,
                 },
               ],
             };
           },
         },
       }),
-    [pieData, activeItemId],
+    [pieData, activeItemId, isPrivacyMode],
   );
 
   // Keep the legend in sync with the hovered slice
@@ -449,8 +452,8 @@ export function CategoryPieChart({
                     {percentage === null
                       ? " (—)"
                       : percentBasis?.label
-                        ? ` (${percentage}% ${percentBasis.label})`
-                        : ` (${percentage}%)`}
+                        ? ` (${formatValueWithPrivacy(`${percentage}%`, isPrivacyMode)} ${percentBasis.label})`
+                        : ` (${formatValueWithPrivacy(`${percentage}%`, isPrivacyMode)})`}
                   </span>
                   {delta !== null && (
                     <span

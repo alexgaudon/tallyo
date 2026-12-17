@@ -7,7 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import { useMemo } from "react";
 import { ChartFrame } from "@/components/ui/chart-frame";
-import { formatCurrency } from "@/lib/utils";
+import { useSession } from "@/lib/auth-client";
+import { formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 
 /** Long-form row per month and series; grouped bars consume one row each. */
@@ -32,6 +33,8 @@ const compactCurrency = new Intl.NumberFormat("en-US", {
  * is month-to-date; its lower bar is expected and the legend says so.
  */
 export function MonthlyTrend({ months }: { months: 6 | 12 }) {
+  const { data: session } = useSession();
+  const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
   const { data, isLoading } = useQuery(
     orpc.dashboard.getMonthlyTrend.queryOptions({ input: { months } }),
   );
@@ -92,7 +95,8 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
           grid: true,
           axis: {
             ticks: {
-              format: (value: number) => compactCurrency.format(value / 100),
+              format: (value: number) =>
+                `${formatValueWithPrivacy(compactCurrency.format(value / 100), isPrivacyMode)}`,
             },
           },
         },
@@ -112,7 +116,7 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
           );
           const rowsForMonth = points.map((p) => ({
             label: p.datum.series,
-            value: formatCurrency(p.datum.amount),
+            value: `${formatValueWithPrivacy(formatCurrency(p.datum.amount), isPrivacyMode)}`,
           }));
           return {
             title,
@@ -122,7 +126,7 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
         },
       },
     });
-  }, [rows, data]);
+  }, [rows, data, isPrivacyMode]);
 
   return (
     <ChartFrame
