@@ -53,6 +53,10 @@ export type DashboardMonthlyTrend = InferRouterOutputs<
   typeof dashboardRouter
 >["getMonthlyTrend"];
 
+export type DashboardSpendCalendar = InferRouterOutputs<
+  typeof dashboardRouter
+>["getSpendCalendar"];
+
 export const appRouter = {
   healthCheck: publicProcedure.handler(async () => {
     try {
