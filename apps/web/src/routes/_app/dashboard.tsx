@@ -12,6 +12,7 @@ import { z } from "zod";
 import { CategoryPieChart } from "@/components/dashboard/category-pie-chart";
 import { IncomeExpenseSankey } from "@/components/dashboard/income-expense-sankey";
 import { MerchantStats } from "@/components/dashboard/merchant-stats";
+import { MonthlyTrend } from "@/components/dashboard/monthly-trend";
 import { PaydayPill } from "@/components/dashboard/payday-pill";
 import { PeriodInsights } from "@/components/dashboard/period-insights";
 import { Stats } from "@/components/dashboard/stats";
@@ -85,6 +86,8 @@ function RouteComponent() {
   const [percentMode, setPercentMode] = useState<"income" | "spending">(
     "income",
   );
+  // Window length for the monthly trend panel.
+  const [trendMonths, setTrendMonths] = useState<6 | 12>(6);
 
   const dateRange = useMemo(
     () => toDateRange(search),
@@ -382,6 +385,22 @@ function RouteComponent() {
             </ChartFrame>
           </Panel>
         </div>
+
+        <Panel
+          title="Monthly trend"
+          actions={
+            <SegmentedControl
+              value={String(trendMonths)}
+              options={[
+                { value: "6", label: "6 months" },
+                { value: "12", label: "12 months" },
+              ]}
+              onChange={(value) => setTrendMonths(Number(value) as 6 | 12)}
+            />
+          }
+        >
+          <MonthlyTrend months={trendMonths} />
+        </Panel>
       </div>
 
       {search.lens === "transactions" ? (

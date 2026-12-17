@@ -1,4 +1,9 @@
-import { format, getDaysInMonth, startOfMonth } from "date-fns";
+import {
+  format,
+  getDaysInMonth,
+  startOfMonth,
+  subMonths,
+} from "date-fns";
 import {
   and,
   asc,
@@ -761,7 +766,102 @@ async function computePeriodComparison(
   };
 }
 
+/** One calendar month of the income-vs-expenses trend. */
+export interface MonthlyTrendMonth {
+  /** Calendar month key, e.g. "2026-12". */
+  month: string;
+  /** Short axis label, e.g. "Dec". */
+  label: string;
+  /** Income total for the month in cents, absolute. */
+  income: number;
+  /** Expense total for the month in cents, absolute. */
+  expenses: number;
+  /** True for the current month, which is only partially elapsed. */
+  isPartial: boolean;
+}
+
+/**
+ * Normalizes grouped month rows into a continuous window ending at the
+ * current month: every month appears exactly once, months without
+ * transactions become zero rows, and the current month is flagged partial so
+ * the UI can mark its bar as month-to-date.
+ */
+export function buildMonthlyTrendRows(
+  rawRows: {
+    month: string;
+    income: string | number;
+    expenses: string | number;
+  }[],
+  months: number,
+  today = new Date(),
+): MonthlyTrendMonth[] {
+  const byMonth = new Map(rawRows.map((row) => [row.month, row]));
+  const currentMonth = format(startOfMonth(today), "yyyy-MM");
+
+  const window: MonthlyTrendMonth[] = [];
+  for (let offset = months - 1; offset >= 0; offset--) {
+    const monthDate = subMonths(startOfMonth(today), offset);
+    const month = format(monthDate, "yyyy-MM");
+    const row = byMonth.get(month);
+    window.push({
+      month,
+      label: format(monthDate, "MMM"),
+      income: Math.abs(Number(row?.income ?? 0)),
+      expenses: Math.abs(Number(row?.expenses ?? 0)),
+      isPartial: month === currentMonth,
+    });
+  }
+  return window;
+}
+
+async function computeMonthlyTrend(userId: string, months: number) {
+  // The window ends today so the current month is month-to-date, matching
+  // the dashboard's default range rather than counting future-dated rows.
+  const from = format(
+    startOfMonth(subMonths(new Date(), months - 1)),
+    "yyyy-MM-dd",
+  );
+
+  const rows = await db
+    .select({
+      month: sql<string>`TO_CHAR(${transaction.date}, 'YYYY-MM')`,
+      income: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'income'), 0)`,
+      expenses: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'expense'), 0)`,
+    })
+    .from(transaction)
+    .innerJoin(category, eq(transaction.categoryId, category.id))
+    .where(
+      and(
+        buildTransactionWhere(userId, {
+          scope: "insights",
+          reviewState: "reviewed",
+          side: "all",
+          range: { from },
+        }),
+        eq(category.hideFromInsights, false),
+      ),
+    )
+    .groupBy(sql`TO_CHAR(${transaction.date}, 'YYYY-MM')`);
+
+  return { months: buildMonthlyTrendRows(rows, months) };
+}
+
+const monthlyTrendInputSchema = z.object({
+  months: z.number().int().min(1).max(12).optional(),
+});
+
+/** Default trend window; the dashboard offers 6 and 12 months. */
+const DEFAULT_TREND_MONTHS = 6;
+
 export const dashboardRouter = {
+  getMonthlyTrend: protectedProcedure
+    .input(monthlyTrendInputSchema.optional())
+    .handler(async ({ context, input }) =>
+      computeMonthlyTrend(
+        context.session.user.id,
+        input?.months ?? DEFAULT_TREND_MONTHS,
+      ),
+    ),
   getMerchantStats: protectedProcedure
     .input(dateRangeSchema.optional())
     .handler(async ({ context, input }) => {

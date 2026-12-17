@@ -49,6 +49,10 @@ export type DashboardPeriodComparison = InferRouterOutputs<
   typeof dashboardRouter
 >["getPeriodComparison"];
 
+export type DashboardMonthlyTrend = InferRouterOutputs<
+  typeof dashboardRouter
+>["getMonthlyTrend"];
+
 export const appRouter = {
   healthCheck: publicProcedure.handler(async () => {
     try {
