@@ -24,9 +24,9 @@ const MAX_GRID_WIDTH = 420;
 
 /**
  * GitHub-style heatmap of one month's daily spending, with a no-spend-day
- * count and per-day drill-down into the ledger. Always scoped to its own
- * month (browsed with the header arrows), like the pay-day pill it is a
- * "right now" widget rather than a view of the selected range.
+ * count and per-day drill-down into the ledger. Scoped to its own month,
+ * browsed with the header arrows; the dashboard homes it to the month the
+ * canvas range starts in whenever the date range changes.
  */
 export function SpendCalendar({ month }: { month: string }) {
   const navigate = useNavigate();

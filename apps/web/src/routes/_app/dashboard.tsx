@@ -90,10 +90,20 @@ function RouteComponent() {
   );
   // Window length for the monthly trend panel.
   const [trendMonths, setTrendMonths] = useState<6 | 12>(6);
-  // The spend calendar browses its own months, starting at the current one.
-  const [calendarMonth, setCalendarMonth] = useState(() =>
-    format(new Date(), "yyyy-MM"),
+  // The spend calendar browses its own months, but it is anchored to the
+  // month the canvas range starts in: changing the date range re-homes the
+  // calendar there. Adjusting state during render (per the React docs,
+  // instead of an effect) so the re-home never flashes the previous month.
+  const rangeStartMonth = format(
+    search.from ? parseISO(search.from) : new Date(),
+    "yyyy-MM",
   );
+  const [calendarMonth, setCalendarMonth] = useState(rangeStartMonth);
+  const [homedMonth, setHomedMonth] = useState(rangeStartMonth);
+  if (rangeStartMonth !== homedMonth) {
+    setHomedMonth(rangeStartMonth);
+    setCalendarMonth(rangeStartMonth);
+  }
 
   const dateRange = useMemo(
     () => toDateRange(search),
@@ -132,6 +142,8 @@ function RouteComponent() {
         lensTitle: title,
         ...view,
       },
+      // The lens overlays the canvas; the page behind must not move.
+      resetScroll: false,
     });
   };
 
@@ -140,6 +152,7 @@ function RouteComponent() {
       to: "/dashboard",
       search: { from: search.from, to: search.to },
       replace: true,
+      resetScroll: false,
     });
   };
 
@@ -161,6 +174,7 @@ function RouteComponent() {
         pageSize: next.pageSize,
       }),
       replace: true,
+      resetScroll: false,
     });
   };
 
@@ -191,11 +205,14 @@ function RouteComponent() {
           ? format(newDateRange.to, "yyyy-MM-dd")
           : undefined,
       } as SearchParams,
+      // Changing the range swaps the canvas in place; the reader's scroll
+      // position (and the collapsed sticky header) must be preserved.
+      resetScroll: false,
     });
   };
 
   return (
-    <div className="min-h-full overflow-x-hidden">
+    <div className="min-h-full overflow-x-clip">
       <PageHeader
         eyebrow={format(new Date(), "EEEE, MMM d, yyyy")}
         title={
@@ -211,6 +228,7 @@ function RouteComponent() {
         }
         description="Here's your financial picture for this period."
         stackOnMobile
+        sticky
         actions={
           <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
             {session?.settings?.payAnchorDate ? (

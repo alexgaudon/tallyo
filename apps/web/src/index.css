@@ -105,7 +105,10 @@
 html,
 body {
   @apply bg-background;
-  overflow-x: hidden;
+  /* clip, not hidden: hidden makes body a scroll container (overflow-y
+     computes to auto), which breaks position: sticky for everything inside
+     the document. clip clips just as hard without that side effect. */
+  overflow-x: clip;
   max-width: 100vw;
 
   @media (prefers-color-scheme: dark) {
@@ -641,6 +644,15 @@ body {
 @utility transition-soft {
   transition-property:
     color, background-color, border-color, opacity, box-shadow, transform;
+  transition-timing-function: var(--ease-out-soft);
+  transition-duration: var(--duration-base);
+}
+
+/* Sticky header collapsing: rows fold from 1fr to 0fr while the text and
+   padding compact to a single line. */
+@utility transition-collapse {
+  transition-property:
+    grid-template-rows, opacity, padding, font-size, line-height, box-shadow;
   transition-timing-function: var(--ease-out-soft);
   transition-duration: var(--duration-base);
 }

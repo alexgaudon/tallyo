@@ -109,6 +109,13 @@ export default defineConfig(({ mode }) => {
     },
     base: process.env.NODE_ENV === "production" ? "/" : "/",
     server: {
+      // FSEvents delivery has been unreliable for this checkout (the dev
+      // server kept serving boot-time transforms and never invalidated),
+      // so fall back to stat polling; HMR correctness beats a few syscalls.
+      watch: {
+        usePolling: true,
+        interval: 300,
+      },
       allowedHosts: [
         ...(env.VITE_ALLOWED_HOSTS || "")
           .split(",")
