@@ -8,7 +8,7 @@ Tallyo is a personal-finance app built around one workflow: import your transact
 
 - **Transactions**: create, edit, search, filter, review, split, and annotate, or import in bulk through the REST API.
 - **Taxonomy**: merchants, categories, and keyword rules, with recommended categories you can apply in bulk.
-- **Dashboard**: cash flow, spending breakdown, period-over-period insights, and an income-flow Sankey.
+- **Dashboard**: cash flow, spending breakdown, period-over-period insights, a month-to-date spend projection, and an income-flow Sankey.
 - **Reports**: filtered summaries and totals for any date range.
 - **AI suggestions (optional)**: transactions that end up uncategorized can be queued for a category or merchant suggestion via OpenRouter. Suggestions are advisory metadata and are never applied automatically.
 - **Auth**: Discord OAuth with server-side sessions.
