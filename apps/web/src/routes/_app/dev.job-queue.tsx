@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel } from "@/components/ui/panel";
-import { formatCurrency } from "@/lib/utils";
+import { useSession } from "@/lib/auth-client";
+import { formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_app/dev/job-queue")({
@@ -29,6 +30,8 @@ const STATUS_VARIANT: Record<
  */
 function JobQueueDevRoute() {
   const queryClient = useQueryClient();
+  const { data: session } = useSession();
+  const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
 
   const jobsQuery = orpc.meta.getSuggestionJobs.queryOptions({
     input: { limit: 100 },
@@ -175,7 +178,10 @@ function JobQueueDevRoute() {
                           </div>
                           <div className="text-xs text-muted-foreground">
                             {job.amount !== null
-                              ? formatCurrency(job.amount)
+                              ? formatValueWithPrivacy(
+                                  formatCurrency(job.amount),
+                                  isPrivacyMode,
+                                )
                               : ""}
                             {job.categoryId ? " · already categorized" : ""}
                           </div>

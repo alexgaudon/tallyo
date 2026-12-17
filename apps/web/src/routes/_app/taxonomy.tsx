@@ -44,7 +44,8 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
-import { cn, formatCurrency } from "@/lib/utils";
+import { useSession } from "@/lib/auth-client";
+import { cn, formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import { orpc, queryClient } from "@/utils/orpc";
 
 type Merchant = Awaited<
@@ -92,11 +93,12 @@ function usageSummary(
   count: number,
   totalAmount: number,
   lastTransactionDate: string | null,
+  isPrivacyMode: boolean,
 ) {
   if (count === 0) return "No activity yet";
   const parts = [
     `${count} ${count === 1 ? "transaction" : "transactions"}`,
-    formatCurrency(totalAmount),
+    formatValueWithPrivacy(formatCurrency(totalAmount), isPrivacyMode),
   ];
   const lastUsed = formatLastUsed(lastTransactionDate);
   if (lastUsed) parts.push(`last ${lastUsed}`);
@@ -143,6 +145,7 @@ function DeleteEntityButton({
 function MerchantRow({
   merchant,
   usage,
+  isPrivacyMode,
   isApplying,
   onApply,
   onEdit,
@@ -151,6 +154,7 @@ function MerchantRow({
 }: {
   merchant: Merchant;
   usage?: MerchantUsage;
+  isPrivacyMode: boolean;
   isApplying: boolean;
   onApply: () => void;
   onEdit: () => void;
@@ -170,6 +174,7 @@ function MerchantRow({
                 usage.transactionCount,
                 usage.totalAmount,
                 usage.lastTransactionDate,
+                isPrivacyMode,
               )
             : "No activity yet"}
         </p>
@@ -226,11 +231,13 @@ function MerchantRow({
 function CategoryRow({
   category,
   usage,
+  isPrivacyMode,
   onEdit,
   onDelete,
 }: {
   category: Category;
   usage?: CategoryUsage;
+  isPrivacyMode: boolean;
   onEdit: () => void;
   onDelete: () => Promise<void>;
 }) {
@@ -271,6 +278,7 @@ function CategoryRow({
                 usage.transactionCount,
                 usage.totalAmount,
                 usage.lastTransactionDate,
+                isPrivacyMode,
               )
             : "No activity yet"}
         </p>
@@ -292,6 +300,8 @@ function CategoryRow({
 }
 
 function RouteComponent() {
+  const { data: session } = useSession();
+  const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
   const [tab, setTab] = useState<TaxonomyTab>("merchants");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -519,6 +529,7 @@ function RouteComponent() {
                     key={merchant.id}
                     merchant={merchant}
                     usage={merchantUsageById.get(merchant.id)}
+                    isPrivacyMode={isPrivacyMode}
                     isApplying={isApplyingMerchant}
                     onApply={() => handleApplyMerchant(merchant.id)}
                     onEdit={() => setEditMerchantId(merchant.id)}
@@ -570,6 +581,7 @@ function RouteComponent() {
                     key={category.id}
                     category={category}
                     usage={categoryUsageById.get(category.id)}
+                    isPrivacyMode={isPrivacyMode}
                     onEdit={() => setEditCategoryId(category.id)}
                     onDelete={async () => {
                       await deleteCategory({ id: category.id });

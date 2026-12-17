@@ -11,6 +11,8 @@ import {
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { DashboardStats } from "../../../../server/src/routers";
+import { useSession } from "@/lib/auth-client";
+import { formatValueWithPrivacy } from "@/lib/utils";
 
 import { CurrencyAmount } from "../ui/currency-amount";
 
@@ -21,6 +23,9 @@ export function Stats({
   data: DashboardStats | undefined;
   embedded?: boolean;
 }) {
+  const { data: session } = useSession();
+  const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
+
   if (!data) {
     return (
       <EmptyState
@@ -119,7 +124,7 @@ export function Stats({
           <span
             className={`text-base font-semibold tabular-nums ${savingsRate >= 20 ? "text-savings" : savingsRate >= 10 ? "text-warning" : "text-muted-foreground"}`}
           >
-            {savingsRate}%
+            {formatValueWithPrivacy(`${savingsRate}%`, isPrivacyMode)}
           </span>
         </div>
       </div>
