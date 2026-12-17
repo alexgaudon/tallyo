@@ -59,15 +59,12 @@ function ComparisonBadge({
 function InsightsRow({
   icon,
   label,
-  sublabel,
   current,
   badge,
   currentClassName,
 }: {
   icon: ReactNode;
-  label: ReactNode;
-  /** Optional supporting line under the label, e.g. the pace behind a forecast. */
-  sublabel?: ReactNode;
+  label: string;
   current: ReactNode;
   badge: ReactNode;
   currentClassName?: string;
@@ -76,16 +73,9 @@ function InsightsRow({
     <div className={`grid ${INSIGHTS_TABLE_COLUMNS} items-center gap-2 py-2`}>
       <div className="flex items-center gap-2 min-w-0">
         <span className="shrink-0">{icon}</span>
-        <div className="min-w-0">
-          <span className="block text-sm text-foreground/90 whitespace-nowrap">
-            {label}
-          </span>
-          {sublabel ? (
-            <span className="block text-[11px] leading-tight text-muted-foreground/80 whitespace-nowrap">
-              {sublabel}
-            </span>
-          ) : null}
-        </div>
+        <span className="text-sm text-foreground/90 whitespace-nowrap">
+          {label}
+        </span>
       </div>
       <span
         className={`text-sm font-semibold tabular-nums text-right whitespace-nowrap ${currentClassName ?? ""}`}
@@ -347,35 +337,32 @@ export function PeriodInsights({
             }
             currentClassName="text-savings"
           />
-
-          {showProjection && projection != null ? (
-            <InsightsRow
-              icon={
-                <CalendarClock className="h-3.5 w-3.5 text-muted-foreground" />
-              }
-              label="Projected Month Spend"
-              sublabel={
-                <span className="inline-flex items-center gap-1">
-                  at <CurrencyAmount amount={projection.dailyPace} />
-                  /day pace
-                </span>
-              }
-              current={
-                <CurrencyAmount
-                  amount={-projection.projectedExpense}
-                  className="w-full justify-end tabular-nums"
-                />
-              }
-              badge={
-                projectionChange !== null ? (
-                  <ComparisonBadge change={projectionChange} invertColor />
-                ) : null
-              }
-              currentClassName="text-expense"
-            />
-          ) : null}
         </div>
       </div>
+
+      {showProjection && projection != null ? (
+        <div className="mt-2 rounded-lg bg-muted/30 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
+              <CalendarClock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              Projected month spend
+            </span>
+            {projectionChange !== null ? (
+              <ComparisonBadge change={projectionChange} invertColor />
+            ) : null}
+          </div>
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              at <CurrencyAmount amount={projection.dailyPace} />
+              /day pace
+            </span>
+            <CurrencyAmount
+              amount={-projection.projectedExpense}
+              className="text-base font-semibold tabular-nums text-expense"
+            />
+          </div>
+        </div>
+      ) : null}
 
       <p className="text-xs text-muted-foreground mt-2">
         {usePrevious
