@@ -1,6 +1,7 @@
 import {
   ArrowDownRight,
   ArrowUpRight,
+  CalendarClock,
   CreditCardIcon,
   Minus,
   TrendingDownIcon,
@@ -205,6 +206,15 @@ export function PeriodInsights({
   const txChange = percentChange(s.totalTransactions, expectedTxScaled);
   const savingsChange = percentChange(savingsCur, expectedSavingsRate);
 
+  // The pace forecast is only computed for the current month-to-date range and
+  // only reads cleanly against the average basis, so it is hidden otherwise.
+  const projection = s.monthProjection;
+  const showProjection = projection != null && !usePrevious;
+  const projectionChange =
+    projection != null && projection.avgMonthlyExpense > 0
+      ? percentChange(projection.projectedExpense, projection.avgMonthlyExpense)
+      : null;
+
   const hasAverages =
     expectedIncome > 0 ||
     expectedExpenses > 0 ||
@@ -330,12 +340,39 @@ export function PeriodInsights({
         </div>
       </div>
 
+      {showProjection && projection != null ? (
+        <div className="mt-2 rounded-lg bg-muted/30 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
+              <CalendarClock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              Projected month spend
+            </span>
+            {projectionChange !== null ? (
+              <ComparisonBadge change={projectionChange} invertColor />
+            ) : null}
+          </div>
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              at <CurrencyAmount amount={projection.dailyPace} />
+              /day pace
+            </span>
+            <CurrencyAmount
+              amount={-projection.projectedExpense}
+              className="text-base font-semibold tabular-nums text-expense"
+            />
+          </div>
+        </div>
+      ) : null}
+
       <p className="text-xs text-muted-foreground mt-2">
         {usePrevious
           ? "Based on the previous period."
           : useWindow
             ? "Based on your typical results for a similar window."
             : "Based on your average monthly pace."}
+        {showProjection
+          ? " Projection carries this month's pace to month end."
+          : ""}
       </p>
     </Surface>
   );

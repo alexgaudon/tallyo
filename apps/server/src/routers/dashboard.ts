@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { format, getDaysInMonth, startOfMonth } from "date-fns";
 import {
   and,
   asc,
@@ -79,6 +79,49 @@ function getSameMonthDayWindow(
   const [toY, toM, toD] = to.split("-").map(Number);
   if (fromY !== toY || fromM !== toM || fromD > toD) return null;
   return { fromDay: fromD, toDay: toD };
+}
+
+/** Month-end expense forecast derived from the month-to-date pace. */
+export interface MonthProjection {
+  /** Projected full-month expenses at the current daily pace, in cents. */
+  projectedExpense: number;
+  /** Average daily expense for the elapsed part of the month, in cents. */
+  dailyPace: number;
+  /** All-time average monthly expenses, in cents. */
+  avgMonthlyExpense: number;
+  /** Days of the month elapsed so far, inclusive. */
+  daysElapsed: number;
+  /** Total days in the month. */
+  daysInMonth: number;
+}
+
+/**
+ * Extends the month-to-date snapshot into a forecast: the daily expense pace
+ * carried over the rest of the month. Only meaningful for the dashboard's
+ * default range — the current calendar month up to today — so every other
+ * shape returns null and the UI hides the row.
+ */
+export function computeMonthProjection(
+  dateRange: StatsDateRange,
+  avgDailyExpense: number,
+  avgExpenseAmountPerMonth: number,
+  today = new Date(),
+): MonthProjection | null {
+  if (!dateRange.from || !dateRange.to) return null;
+  if (dateRange.from !== format(startOfMonth(today), "yyyy-MM-dd")) return null;
+  if (dateRange.to !== format(today, "yyyy-MM-dd")) return null;
+
+  const projectedExpense = Math.round(avgDailyExpense * getDaysInMonth(today));
+  // Nothing spent yet and no history either: there is no story to tell.
+  if (projectedExpense === 0 && avgExpenseAmountPerMonth === 0) return null;
+
+  return {
+    projectedExpense,
+    dailyPace: Math.round(avgDailyExpense),
+    avgMonthlyExpense: Math.round(avgExpenseAmountPerMonth),
+    daysElapsed: today.getDate(),
+    daysInMonth: getDaysInMonth(today),
+  };
 }
 
 /** Average income/expense/transaction count for day-fromDay-to-day-toDay across all months. */
@@ -177,6 +220,7 @@ async function computeStats(
     avgIncomeForWindow: number | null;
     avgExpenseForWindow: number | null;
     avgTransactionCountForWindow: number | null;
+    monthProjection: MonthProjection | null;
   };
 }> {
   const dateRange = filter.range ?? {};
@@ -311,6 +355,14 @@ async function computeStats(
   const avgExpensePerTransaction =
     expenseTxCount > 0 ? Math.round(expenseSum / expenseTxCount) : 0;
 
+  // The pace forecast only exists for the current month-to-date range; every
+  // other shape (custom range, past month, open-ended) yields null.
+  const monthProjection = computeMonthProjection(
+    dateRange,
+    avgDailyExpense,
+    avgExpenseAmountPerMonth,
+  );
+
   return {
     stats: {
       totalTransactions: transactionCount[0]?.count ?? 0,
@@ -326,6 +378,7 @@ async function computeStats(
       avgIncomeForWindow,
       avgExpenseForWindow,
       avgTransactionCountForWindow,
+      monthProjection,
     },
   };
 }
