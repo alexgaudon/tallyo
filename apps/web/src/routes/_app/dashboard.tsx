@@ -386,21 +386,27 @@ function RouteComponent() {
           </Panel>
         </div>
 
-        <Panel
-          title="Monthly trend"
-          actions={
-            <SegmentedControl
-              value={String(trendMonths)}
-              options={[
-                { value: "6", label: "6 months" },
-                { value: "12", label: "12 months" },
-              ]}
-              onChange={(value) => setTrendMonths(Number(value) as 6 | 12)}
-            />
-          }
-        >
-          <MonthlyTrend months={trendMonths} />
-        </Panel>
+        {/* Bottom canvas row: at xl the trend claims two thirds, leaving the
+            last third for the spend calendar (a follow-up change); below xl
+            the panels stack so the calendar's cells stay readable. */}
+        <div className="grid grid-cols-1 gap-8 xl:grid-cols-3">
+          <Panel
+            title="Monthly trend"
+            className="xl:col-span-2"
+            actions={
+              <SegmentedControl
+                value={String(trendMonths)}
+                options={[
+                  { value: "6", label: "6 months" },
+                  { value: "12", label: "12 months" },
+                ]}
+                onChange={(value) => setTrendMonths(Number(value) as 6 | 12)}
+              />
+            }
+          >
+            <MonthlyTrend months={trendMonths} />
+          </Panel>
+        </div>
       </div>
 
       {search.lens === "transactions" ? (
