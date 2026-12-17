@@ -1,6 +1,8 @@
 import {
+  endOfMonth,
   format,
   getDaysInMonth,
+  parseISO,
   startOfMonth,
   subMonths,
 } from "date-fns";
@@ -853,6 +855,58 @@ const monthlyTrendInputSchema = z.object({
 /** Default trend window; the dashboard offers 6 and 12 months. */
 const DEFAULT_TREND_MONTHS = 6;
 
+/** One day of expense activity in a spend calendar month. */
+export interface SpendCalendarDay {
+  /** ISO date, e.g. "2026-12-05". */
+  date: string;
+  /** Absolute expense total for the day, in cents. */
+  amount: number;
+  /** Number of expense transactions on the day. */
+  count: number;
+}
+
+async function computeSpendCalendar(userId: string, month: string) {
+  const monthStart = parseISO(`${month}-01`);
+  const from = format(monthStart, "yyyy-MM-dd");
+  const to = format(endOfMonth(monthStart), "yyyy-MM-dd");
+
+  // Daily spend is about money leaving the account, so uncategorized rows count
+  // as expenses here — the same semantics as the largest-transactions panel,
+  // and the insights scope still excludes hidden categories and transfers.
+  const rows = await db
+    .select({
+      date: transaction.date,
+      amount: sum(transaction.amount),
+      count: count(),
+    })
+    .from(transaction)
+    .where(
+      buildTransactionWhere(userId, {
+        scope: "insights",
+        reviewState: "reviewed",
+        side: "expense",
+        range: { from, to },
+      }),
+    )
+    .groupBy(transaction.date)
+    .orderBy(asc(transaction.date));
+
+  const days: SpendCalendarDay[] = rows.map((row) => ({
+    date: row.date,
+    amount: Math.abs(Number(row.amount ?? 0)),
+    count: Number(row.count ?? 0),
+  }));
+
+  return { month, days };
+}
+
+const spendCalendarInputSchema = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/, "Month must be in YYYY-MM format")
+    .optional(),
+});
+
 export const dashboardRouter = {
   getMonthlyTrend: protectedProcedure
     .input(monthlyTrendInputSchema.optional())
@@ -860,6 +914,14 @@ export const dashboardRouter = {
       computeMonthlyTrend(
         context.session.user.id,
         input?.months ?? DEFAULT_TREND_MONTHS,
+      ),
+    ),
+  getSpendCalendar: protectedProcedure
+    .input(spendCalendarInputSchema.optional())
+    .handler(async ({ context, input }) =>
+      computeSpendCalendar(
+        context.session.user.id,
+        input?.month ?? format(new Date(), "yyyy-MM"),
       ),
     ),
   getMerchantStats: protectedProcedure

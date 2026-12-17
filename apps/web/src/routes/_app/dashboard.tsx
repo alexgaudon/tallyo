@@ -5,7 +5,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { format, parseISO, startOfMonth } from "date-fns";
-import { Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { z } from "zod";
@@ -14,6 +14,7 @@ import { IncomeExpenseSankey } from "@/components/dashboard/income-expense-sanke
 import { MerchantStats } from "@/components/dashboard/merchant-stats";
 import { MonthlyTrend } from "@/components/dashboard/monthly-trend";
 import { PaydayPill } from "@/components/dashboard/payday-pill";
+import { SpendCalendar } from "@/components/dashboard/spend-calendar";
 import { PeriodInsights } from "@/components/dashboard/period-insights";
 import { Stats } from "@/components/dashboard/stats";
 import { TransactionStats } from "@/components/dashboard/transaction-stats";
@@ -28,6 +29,7 @@ import { useSession } from "@/lib/auth-client";
 import { canvasOverviewQueryOptions } from "@/lib/canvas";
 import { type ViewSearch, viewSearchSchema } from "@/lib/transaction-view";
 import { cn, dateRangeToApiFormat } from "@/lib/utils";
+import { shiftMonth } from "@/lib/spend-calendar";
 
 const lensFilterSchema = {
   categories: z.array(z.string()).optional(),
@@ -88,6 +90,10 @@ function RouteComponent() {
   );
   // Window length for the monthly trend panel.
   const [trendMonths, setTrendMonths] = useState<6 | 12>(6);
+  // The spend calendar browses its own months, starting at the current one.
+  const [calendarMonth, setCalendarMonth] = useState(() =>
+    format(new Date(), "yyyy-MM"),
+  );
 
   const dateRange = useMemo(
     () => toDateRange(search),
@@ -386,9 +392,10 @@ function RouteComponent() {
           </Panel>
         </div>
 
-        {/* Bottom canvas row: at xl the trend claims two thirds, leaving the
-            last third for the spend calendar (a follow-up change); below xl
-            the panels stack so the calendar's cells stay readable. */}
+        {/* Bottom canvas row: at xl the trend claims two thirds and the
+            spend calendar the last third; below xl the panels stack so the
+            calendar's cells stay readable. Panels stretch to a shared
+            height like the panels above. */}
         <div className="grid grid-cols-1 gap-8 xl:grid-cols-3">
           <Panel
             title="Monthly trend"
@@ -405,6 +412,39 @@ function RouteComponent() {
             }
           >
             <MonthlyTrend months={trendMonths} />
+          </Panel>
+
+          <Panel
+            title="Spend calendar"
+            actions={
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  aria-label="Previous month"
+                  onClick={() =>
+                    setCalendarMonth(shiftMonth(calendarMonth, -1))
+                  }
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <span className="min-w-24 text-center text-sm font-medium whitespace-nowrap">
+                  {format(parseISO(`${calendarMonth}-01`), "MMMM yyyy")}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  aria-label="Next month"
+                  onClick={() => setCalendarMonth(shiftMonth(calendarMonth, 1))}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            }
+          >
+            <SpendCalendar month={calendarMonth} />
           </Panel>
         </div>
       </div>
