@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
+export const pageContentWidth = "mx-auto w-full max-w-[96rem] px-4 lg:px-8";
+
 interface PageHeaderProps {
   title: ReactNode;
   actions?: ReactNode;
@@ -25,7 +27,8 @@ export function PageHeader({
     >
       <div
         className={cn(
-          "mx-auto flex min-h-[4.25rem] max-w-screen-2xl justify-between gap-3 px-4 py-3 lg:px-8",
+          pageContentWidth,
+          "flex min-h-[4.25rem] justify-between gap-3 py-3",
           stackOnMobile && actions
             ? "flex-col sm:flex-row sm:items-center"
             : "items-center",

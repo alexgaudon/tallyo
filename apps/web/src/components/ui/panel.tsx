@@ -13,6 +13,7 @@ export interface PanelProps {
   className?: string;
   /** Reduce padding and internal spacing for dense layouts. */
   dense?: boolean;
+  variant?: "default" | "dashboard";
 }
 
 /**
@@ -26,6 +27,7 @@ export function Panel({
   children,
   className,
   dense = false,
+  variant = "default",
 }: PanelProps) {
   const id = useId();
   const titleId = title ? `${id}-title` : undefined;
@@ -36,18 +38,19 @@ export function Panel({
       data-slot="panel"
       aria-labelledby={titleId}
       className={cn(
-        "glass-surface text-card-foreground flex flex-col rounded-xl",
-        dense ? "gap-2 p-3" : "gap-4 p-5",
+        "text-card-foreground flex min-w-0 flex-col rounded-xl",
+        variant === "dashboard" ? "border border-border/80 bg-card gap-4 p-4 sm:p-5" : "glass-surface",
+        variant !== "dashboard" && (dense ? "gap-2 p-3" : "gap-4 p-5"),
         className,
       )}
     >
       {hasHeader && (
-        <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <header className={cn("flex flex-wrap justify-between gap-x-3 gap-y-2", variant === "dashboard" ? "items-center" : "items-start")}>
           <div className="min-w-0 space-y-1">
             {title && (
               <h2
                 id={titleId}
-                className="text-xs font-semibold tracking-[0.14em] uppercase text-muted-foreground"
+                className={variant === "dashboard" ? "text-base font-semibold text-foreground" : "text-xs font-semibold tracking-[0.14em] uppercase text-muted-foreground"}
               >
                 {title}
               </h2>

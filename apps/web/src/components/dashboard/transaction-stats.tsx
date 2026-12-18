@@ -7,7 +7,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { DashboardTransactionStats } from "../../../../server/src/routers";
-import { Card } from "../ui/card";
 import { CardListEmpty } from "../ui/card-list";
 import { CurrencyAmount } from "../ui/currency-amount";
 
@@ -72,11 +71,12 @@ export function TransactionStats({
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="divide-y divide-border/65">
       {data.map((transaction) => (
-        <Card
+        <button
+          type="button"
           key={transaction.id}
-          className="px-3 py-2 sm:px-4 sm:py-3 cursor-pointer hover:bg-muted/50 transition-colors"
+          className="block min-h-11 w-full cursor-pointer rounded px-1.5 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
           onClick={() => {
             if (onTransactionSelect) {
               onTransactionSelect(
@@ -85,7 +85,7 @@ export function TransactionStats({
               );
               return;
             }
-            navigate({
+            void navigate({
               to: "/transactions",
               search: {
                 q: transaction.id,
@@ -96,13 +96,13 @@ export function TransactionStats({
           }}
           aria-label={`View transaction ${transaction.transactionDetails}`}
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-md bg-accent/10">
-                <CreditCardIcon className="w-3.5 h-3.5 text-accent" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="shrink-0 p-1.5 rounded-md bg-muted">
+                <CreditCardIcon className="w-3.5 h-3.5 text-muted-foreground" />
               </div>
-              <div>
-                <p className="font-medium text-xs sm:text-sm">
+              <div className="min-w-0">
+                <p className="wrap-anywhere font-medium text-sm text-foreground">
                   {transaction.transactionDetails}
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -140,17 +140,20 @@ export function TransactionStats({
                   )}
                 </p>
                 {transaction.notes ? (
-                  <p className="text-xs text-muted-foreground truncate max-w-[280px]">
+                  <p className="text-xs text-muted-foreground truncate">
                     {transaction.notes}
                   </p>
                 ) : null}
               </div>
             </div>
-            <div className="text-right">
-              <CurrencyAmount animate amount={Number(transaction.amount)} />
+            <div className="shrink-0 text-right">
+              <CurrencyAmount
+                amount={Number(transaction.amount)}
+                className="text-sm font-medium text-foreground"
+              />
             </div>
           </div>
-        </Card>
+        </button>
       ))}
     </div>
   );

@@ -6,7 +6,7 @@ import { Drawer as DrawerPrimitive } from "vaul";
 import { LedgerView } from "@/components/transactions/ledger-view";
 import { Button } from "@/components/ui/button";
 import { EntityPickerProvider } from "@/components/ui/entity-picker-sheet";
-import type { ViewSearch } from "@/lib/transaction-view";
+import type { ViewScope, ViewSearch } from "@/lib/transaction-view";
 import { cn } from "@/lib/utils";
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
@@ -34,6 +34,7 @@ export interface TransactionsLensProps {
   description?: string;
   /** The lens view; the parent owns it (URL search params), not this component. */
   view: ViewSearch;
+  scope?: ViewScope;
   /** Persist a filter/page change. */
   onViewChange: (next: ViewSearch) => void;
   /** Dismiss the lens. */
@@ -49,6 +50,7 @@ export function TransactionsLens({
   title,
   description,
   view,
+  scope,
   onViewChange,
   onClose,
 }: TransactionsLensProps) {
@@ -68,7 +70,9 @@ export function TransactionsLens({
         <Button asChild variant="outline" size="sm" onClick={onClose}>
           <Link to="/transactions" search={view}>
             <ArrowUpRight className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Open full page</span>
+            <span className="hidden sm:inline">
+              {scope === "insights" ? "Open in ledger" : "Open full page"}
+            </span>
           </Link>
         </Button>
         <Button
@@ -85,7 +89,7 @@ export function TransactionsLens({
 
   const body = (
     <EntityPickerProvider>
-      <LedgerView view={view} onViewChange={onViewChange} dense />
+      <LedgerView view={view} onViewChange={onViewChange} scope={scope} dense />
     </EntityPickerProvider>
   );
 

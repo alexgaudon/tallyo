@@ -32,3 +32,16 @@ inline. A sticky header keeps the same height as the reader scrolls.
 
 Review: checked the title-only, single-action, and grouped-action layouts in
 Chrome at desktop and 320px widths. The single action stays inline on phones.
+
+## Dashboard refinement
+
+Keep the dashboard's four rows and mobile reading order. Align its 96rem
+content shell with the compact header, and use flat, lightly bordered panels
+with sentence-case heads and shared spacing. Give the cash-flow overview
+tighter vertical spacing while keeping its figures the strongest type on
+the page. Use orange for primary actions, amber for work
+that needs attention, and green/red for outcomes rather than ordinary
+incoming or outgoing amounts. Keep the category palette consistent between
+the donut and income flow. Show complete rows at rest; disclose the full
+recurring list and category details explicitly. Use the existing financial
+queries and URL-owned transaction lens.

@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { AlertCircle, Eye } from "lucide-react";
+import { AlertCircle, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 export function UnreviewedTransactionsBanner({
   count,
@@ -11,57 +10,39 @@ export function UnreviewedTransactionsBanner({
   onReviewClick?: () => void;
 }) {
   if (!count) return null;
-
+  const content = (
+    <>
+      <span className="text-xs font-semibold">Review now</span>
+      <ArrowRight aria-hidden className="size-3.5" />
+    </>
+  );
+  const actionClass =
+    "min-h-8 text-warning hover:bg-warning/10 hover:text-warning";
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-xl border p-4 shadow-sm animate-slide-up",
-        "bg-primary/5 border-primary/20",
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 rounded-lg border border-warning/25 bg-warning/5 px-3 py-1">
+      <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+        <AlertCircle aria-hidden className="size-4 shrink-0 text-warning" />
+        <span>
+          <span className="tabular-nums">{count}</span>{" "}
+          {count === 1 ? "transaction needs" : "transactions need"} review
+        </span>
+      </p>
+      {onReviewClick ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={actionClass}
+          onClick={onReviewClick}
+        >
+          {content}
+        </Button>
+      ) : (
+        <Button asChild variant="ghost" size="sm" className={actionClass}>
+          <Link to="/transactions" search={{ review: "unreviewed" }}>
+            {content}
+          </Link>
+        </Button>
       )}
-    >
-      {/* Subtle animated background gradient */}
-      <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-transparent to-primary/5 opacity-50" />
-
-      <div className="relative flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <AlertCircle className="h-5 w-5" />
-          </div>
-          <div>
-            <span className="text-sm font-medium text-foreground">
-              <span className="tabular-nums text-primary">{count}</span>{" "}
-              transaction{count !== 1 ? "s" : ""} need{count === 1 ? "s" : ""}{" "}
-              review
-            </span>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Review and categorize to keep your finances accurate
-            </p>
-          </div>
-        </div>
-        {onReviewClick ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onReviewClick}
-            className="border-primary/30 hover:bg-primary/10 hover:text-primary"
-          >
-            <Eye className="h-3.5 w-3.5 mr-1.5" />
-            Review now
-          </Button>
-        ) : (
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="border-primary/30 hover:bg-primary/10 hover:text-primary"
-          >
-            <Link to="/transactions" search={{ review: "unreviewed" }}>
-              <Eye className="h-3.5 w-3.5 mr-1.5" />
-              Review now
-            </Link>
-          </Button>
-        )}
-      </div>
     </div>
   );
 }

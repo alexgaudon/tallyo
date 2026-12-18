@@ -84,7 +84,7 @@ export function IncomeExpenseSankey({
     <div className="space-y-3">
       <div className="grid grid-cols-[minmax(4.75rem,23%)_minmax(0.75rem,1fr)_minmax(9rem,48%)] items-center">
         <div
-          className="flex flex-col items-center justify-center rounded-l-lg bg-income/20 px-1.5 text-center text-foreground"
+          className="flex flex-col items-center justify-center rounded-l-lg bg-muted px-1.5 text-center text-foreground"
           style={{ height: FLOW_SOURCE_HEIGHT }}
         >
           <span className="text-xs">Income</span>
@@ -117,7 +117,7 @@ export function IncomeExpenseSankey({
                   d={row.path}
                   fill={row.color}
                   fillOpacity={
-                    !highlighted ? 0.28 : highlighted === row.key ? 0.62 : 0.12
+                    !highlighted ? 0.48 : highlighted === row.key ? 0.76 : 0.23
                   }
                   className="motion-safe:transition-[fill-opacity]"
                 />
@@ -129,7 +129,7 @@ export function IncomeExpenseSankey({
             const isNet = row.key === "net";
             const active = highlighted === row.key;
             const className = cn(
-              "relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-r-md border border-border/60 bg-card px-2 text-left text-xs text-foreground",
+              "relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-r-md border-b border-border/60 px-2 text-left text-xs text-foreground",
               isNet && "font-semibold",
               isNet && net > 0 && "bg-savings/10",
               isNet && net < 0 && "bg-expense/10",
@@ -152,7 +152,7 @@ export function IncomeExpenseSankey({
                 <CurrencyAmount
                   amount={row.amount}
                   className={cn(
-                    "justify-end text-xs font-medium",
+                    "justify-end text-xs font-medium sm:text-sm",
                     isNet && net > 0 && "text-savings",
                     isNet && net < 0 && "text-expense",
                   )}
