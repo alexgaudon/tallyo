@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
 import { EditCategoryDialog } from "@/components/categories/edit-category-dialog";
 import { PageHeader } from "@/components/layout/page-header";
+import { MerchantDetailDrawer } from "@/components/merchants/merchant-detail-drawer";
 import { MerchantTable } from "@/components/merchants/merchant-table";
 import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dialog";
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
@@ -78,6 +79,7 @@ export const Route = createFileRoute("/_app/taxonomy")({
       queryClient.ensureQueryData(
         orpc.categories.getCategoryUsage.queryOptions(),
       ),
+      queryClient.ensureQueryData(orpc.recurring.list.queryOptions()),
     ]),
 });
 
@@ -233,10 +235,14 @@ function RouteComponent() {
   const { data: categoryUsageData } = useQuery(
     orpc.categories.getCategoryUsage.queryOptions(),
   );
+  const { data: recurringData } = useQuery(orpc.recurring.list.queryOptions());
 
   const [createMerchantOpen, setCreateMerchantOpen] = useState(false);
   const [editMerchantId, setEditMerchantId] = useState<string | null>(null);
   const [mergeMerchantId, setMergeMerchantId] = useState<string | null>(null);
+  const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(
+    null,
+  );
   const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
   const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
 
@@ -308,6 +314,22 @@ function RouteComponent() {
     }
   };
 
+  const handleDeleteMerchant = async (merchantId: string) => {
+    try {
+      const result = await deleteMerchant({ id: merchantId });
+      toast.success(result.message);
+      setSelectedMerchantId((current) =>
+        current === merchantId ? null : current,
+      );
+    } catch (error) {
+      toast.error(
+        `Failed to delete merchant: ${
+          error instanceof Error ? error.message : "Unknown error"
+        }`,
+      );
+    }
+  };
+
   const filteredCategories = useMemo(() => {
     if (!searchQuery.trim()) return categories;
     const query = searchQuery.toLowerCase().trim();
@@ -328,6 +350,10 @@ function RouteComponent() {
     }
     return categories.filter((category) => resultIds.has(category.id));
   }, [categories, searchQuery]);
+
+  const selectedMerchant = selectedMerchantId
+    ? (merchants.find((merchant) => merchant.id === selectedMerchantId) ?? null)
+    : null;
 
   const mergeMerchant = mergeMerchantId
     ? (merchants.find((merchant) => merchant.id === mergeMerchantId) ?? null)
@@ -361,18 +387,10 @@ function RouteComponent() {
             onApplyAll={handleApplyAllMerchants}
             onEditMerchant={setEditMerchantId}
             onMergeMerchant={setMergeMerchantId}
-            onDeleteMerchant={async (merchantId) => {
-              try {
-                const result = await deleteMerchant({ id: merchantId });
-                toast.success(result.message);
-              } catch (error) {
-                toast.error(
-                  `Failed to delete merchant: ${
-                    error instanceof Error ? error.message : "Unknown error"
-                  }`,
-                );
-              }
+            onDeleteMerchant={(merchantId) => {
+              void handleDeleteMerchant(merchantId);
             }}
+            onViewMerchant={setSelectedMerchantId}
             onCreateMerchant={() => setCreateMerchantOpen(true)}
           />
         ) : (
@@ -445,6 +463,35 @@ function RouteComponent() {
           </ManagementTableFrame>
         )}
       </div>
+
+      <MerchantDetailDrawer
+        merchant={selectedMerchant}
+        usage={
+          selectedMerchant
+            ? merchantUsageById.get(selectedMerchant.id)
+            : undefined
+        }
+        recurringRules={recurringData?.rules ?? []}
+        isPrivacyMode={isPrivacyMode}
+        isApplying={isApplyingMerchant}
+        onOpenChange={(open) => {
+          if (!open) setSelectedMerchantId(null);
+        }}
+        onApply={(merchantId) => {
+          void handleApplyMerchant(merchantId);
+        }}
+        onEdit={(merchantId) => {
+          setSelectedMerchantId(null);
+          setEditMerchantId(merchantId);
+        }}
+        onMerge={(merchantId) => {
+          setSelectedMerchantId(null);
+          setMergeMerchantId(merchantId);
+        }}
+        onDelete={(merchantId) => {
+          void handleDeleteMerchant(merchantId);
+        }}
+      />
 
       <CreateMerchantDialog
         open={createMerchantOpen}

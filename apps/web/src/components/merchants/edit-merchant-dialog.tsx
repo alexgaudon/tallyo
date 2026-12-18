@@ -43,7 +43,7 @@ export function EditMerchantDialog({
         <DialogHeader>
           <DialogTitle>Edit Merchant</DialogTitle>
           <DialogDescription>
-            Update merchant information, keywords, and category.
+            Update merchant name, default category, and matching aliases.
           </DialogDescription>
         </DialogHeader>
         <MerchantForm merchant={merchant} callback={handleSuccess} />

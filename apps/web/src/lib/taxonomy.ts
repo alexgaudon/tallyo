@@ -156,3 +156,54 @@ export function sortMerchants(
 }
 
 export type { MerchantWithKeywordsAndCategory };
+
+export interface MerchantMatchTerm {
+  term: string;
+  source: "name" | "alias";
+  /** Mirrors the server: under 4 chars require exact details, 4+ use substring. */
+  mode: "exact" | "contains";
+}
+
+/**
+ * Mirrors `applyMerchantToUnreviewed`/`buildMatchCondition` in the server
+ * router so the detail drawer describes the real terms instead of inferring
+ * anything from usage totals.
+ */
+export function getMerchantMatchTerms(
+  merchant: Pick<MerchantWithKeywordsAndCategory, "name" | "keywords">,
+): MerchantMatchTerm[] {
+  const items: Array<{ value: string; source: "name" | "alias" }> = [
+    { value: merchant.name, source: "name" },
+    ...(merchant.keywords ?? []).map((keyword) => ({
+      value: keyword.keyword,
+      source: "alias" as const,
+    })),
+  ];
+
+  return items
+    .map(({ value, source }) => ({ value: value.trim(), source }))
+    .filter(({ value }) => value.length > 0)
+    .map(({ value, source }) => ({
+      term: value,
+      source,
+      mode: value.length < 4 ? ("exact" as const) : ("contains" as const),
+    }));
+}
+
+export function applyAllConfirmationCopy(options: {
+  merchantCount: number;
+  visibleCount: number;
+  hasSearch: boolean;
+}) {
+  const merchantLabel = `${options.merchantCount} merchant${
+    options.merchantCount === 1 ? "" : "s"
+  }`;
+  const scope = options.hasSearch
+    ? `all ${merchantLabel} in your account, including merchants hidden by the current search (${options.visibleCount} shown)`
+    : `all ${merchantLabel} in your account, not only the current sort or visible list`;
+
+  return {
+    title: "Apply all merchants account-wide?",
+    description: `This applies ${scope}, to matching unreviewed transactions across the entire account. It runs the server matcher in specificity order and can update transactions outside this list. No affected-transaction count is previewed here; after it finishes, the server reports how many unreviewed transactions were updated.`,
+  };
+}

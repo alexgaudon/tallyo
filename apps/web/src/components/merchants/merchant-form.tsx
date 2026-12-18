@@ -181,12 +181,12 @@ export function MerchantForm({
           name="keywords"
           render={({ field }) => (
             <FormItem className="w-full">
-              <FormLabel>Keywords (Optional)</FormLabel>
+              <FormLabel>Aliases / keywords (Optional)</FormLabel>
               <FormControl>
                 <KeywordPills
                   value={field.value}
                   onChange={field.onChange}
-                  placeholder="Add keywords..."
+                  placeholder="Add matching aliases..."
                   className="w-full"
                 />
               </FormControl>
@@ -208,7 +208,7 @@ export function MerchantForm({
               disabled={isApplying}
             >
               <ZapIcon className="h-4 w-4 mr-2" />
-              Apply to Transactions
+              Apply to unreviewed transactions
             </Button>
           )}
         </div>

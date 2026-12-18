@@ -6,7 +6,7 @@ import {
   Trash2Icon,
   ZapIcon,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,6 +43,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  applyAllConfirmationCopy,
   filterMerchants,
   type MerchantSort,
   type MerchantSortKey,
@@ -107,6 +108,7 @@ export interface MerchantTableProps {
   onEditMerchant: (merchantId: string) => void;
   onMergeMerchant: (merchantId: string) => void;
   onDeleteMerchant: (merchantId: string) => void;
+  onViewMerchant: (merchantId: string) => void;
   onCreateMerchant: () => void;
 }
 
@@ -126,8 +128,10 @@ export function MerchantTable({
   onEditMerchant,
   onMergeMerchant,
   onDeleteMerchant,
+  onViewMerchant,
   onCreateMerchant,
 }: MerchantTableProps) {
+  const [applyAllOpen, setApplyAllOpen] = useState(false);
   const filteredMerchants = useMemo(
     () => filterMerchants(merchants, searchQuery),
     [merchants, searchQuery],
@@ -154,6 +158,11 @@ export function MerchantTable({
     : hasSearch
       ? `${visibleMerchants.length} of ${merchants.length} merchants`
       : `${merchants.length} merchant${merchants.length === 1 ? "" : "s"}`;
+  const applyAllCopy = applyAllConfirmationCopy({
+    merchantCount: merchants.length,
+    visibleCount: visibleMerchants.length,
+    hasSearch,
+  });
 
   return (
     <ManagementTableFrame
@@ -167,7 +176,7 @@ export function MerchantTable({
             <ManagementToolbarSearch
               value={searchQuery}
               onChange={(event) => onSearchQueryChange(event.target.value)}
-              placeholder="Search merchants by name, alias, or default category..."
+              placeholder="Search name, alias, or category..."
               aria-label="Search merchants"
             />
           }
@@ -200,15 +209,34 @@ export function MerchantTable({
           count={countLabel}
           actions={
             <>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={onApplyAll}
-                disabled={isApplyingAll || isLoading || merchants.length === 0}
-              >
-                <ZapIcon className="mr-1.5 h-4 w-4" />
-                Apply all
-              </Button>
+              <AlertDialog open={applyAllOpen} onOpenChange={setApplyAllOpen}>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={
+                      isApplyingAll || isLoading || merchants.length === 0
+                    }
+                  >
+                    <ZapIcon className="mr-1.5 h-4 w-4" />
+                    Apply all
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>{applyAllCopy.title}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {applyAllCopy.description}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => onApplyAll()}>
+                      Apply all merchants
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
               <Button size="sm" onClick={onCreateMerchant}>
                 <PlusIcon className="mr-1.5 h-4 w-4" />
                 New
@@ -241,7 +269,7 @@ export function MerchantTable({
           <ManagementTableHead>
             <tr>
               <ManagementTableHeaderCell
-                className="w-[23%]"
+                className="w-[24%]"
                 sortDirection={sortDirectionFor("name")}
                 onSort={() => handleSort("name")}
                 sortLabel="Sort by merchant name"
@@ -249,7 +277,7 @@ export function MerchantTable({
                 Name
               </ManagementTableHeaderCell>
               <ManagementTableHeaderCell
-                className="w-[17%]"
+                className="w-[16%]"
                 sortDirection={sortDirectionFor("defaultCategory")}
                 onSort={() => handleSort("defaultCategory")}
                 sortLabel="Sort by default category"
@@ -258,7 +286,7 @@ export function MerchantTable({
               </ManagementTableHeaderCell>
               <ManagementTableHeaderCell
                 align="right"
-                className="w-[9%]"
+                className="w-[8%]"
                 sortDirection={sortDirectionFor("usage")}
                 onSort={() => handleSort("usage")}
                 sortLabel="Sort by usage count"
@@ -267,7 +295,7 @@ export function MerchantTable({
               </ManagementTableHeaderCell>
               <ManagementTableHeaderCell
                 align="right"
-                className="w-[12%]"
+                className="w-[13%]"
                 sortDirection={sortDirectionFor("transactionValue")}
                 onSort={() => handleSort("transactionValue")}
                 sortLabel="Sort by transaction value"
@@ -284,14 +312,14 @@ export function MerchantTable({
               </ManagementTableHeaderCell>
               <ManagementTableHeaderCell
                 align="right"
-                className="w-[9%]"
+                className="w-[8%]"
                 sortDirection={sortDirectionFor("aliasCount")}
                 onSort={() => handleSort("aliasCount")}
                 sortLabel="Sort by alias count"
               >
                 Aliases
               </ManagementTableHeaderCell>
-              <ManagementTableHeaderCell align="right" className="w-[17%]">
+              <ManagementTableHeaderCell align="right" className="w-[18%]">
                 Actions
               </ManagementTableHeaderCell>
             </tr>
@@ -309,9 +337,16 @@ export function MerchantTable({
                     label="Name"
                     className="col-span-2 min-w-0 @min-[60rem]:col-auto"
                   >
-                    <span className="block truncate px-1 font-medium text-foreground">
-                      {merchant.name}
-                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => onViewMerchant(merchant.id)}
+                      aria-label={`Open details for ${merchant.name}`}
+                      className="h-auto max-w-full justify-start px-1 py-0.5 text-left text-sm font-medium text-foreground hover:bg-muted/50"
+                    >
+                      <span className="truncate">{merchant.name}</span>
+                    </Button>
                   </ManagementTableCell>
 
                   <ManagementTableCell

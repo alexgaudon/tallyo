@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  applyAllConfirmationCopy,
   DEFAULT_MERCHANT_SORT,
   filterMerchants,
+  getMerchantMatchTerms,
   type MerchantUsageLike,
   nextMerchantSort,
   sortMerchants,
@@ -187,5 +189,35 @@ describe("merchant taxonomy sorting", () => {
       }).map((m) => m.id),
     ).toEqual(["m1", "m3", "m2"]);
     expect(merchants).toEqual(original);
+  });
+});
+
+describe("merchant matching setup copy", () => {
+  it("mirrors the server exact-under-4 / substring matching modes", () => {
+    const terms = getMerchantMatchTerms(
+      merchant("m1", "KFC", { aliases: ["kfc order", "  ", "a"] }),
+    );
+
+    expect(terms).toEqual([
+      { term: "KFC", source: "name", mode: "exact" },
+      { term: "kfc order", source: "alias", mode: "contains" },
+      { term: "a", source: "alias", mode: "exact" },
+    ]);
+  });
+
+  it("uses account-wide scope copy with hidden merchants and no affected preview", () => {
+    const copy = applyAllConfirmationCopy({
+      merchantCount: 4,
+      visibleCount: 1,
+      hasSearch: true,
+    });
+
+    expect(copy.title).toContain("account-wide");
+    expect(copy.description).toContain("4 merchants in your account");
+    expect(copy.description).toContain("hidden by the current search");
+    expect(copy.description).toContain(
+      "No affected-transaction count is previewed",
+    );
+    expect(copy.description).not.toMatch(/will update \d+/);
   });
 });

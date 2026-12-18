@@ -71,6 +71,7 @@ function renderMerchantTable(isPrivacyMode = false) {
       onEditMerchant: noop,
       onMergeMerchant: noop,
       onDeleteMerchant: noop,
+      onViewMerchant: noop,
       onCreateMerchant: noop,
     }),
   );
@@ -123,9 +124,16 @@ describe("merchant management table", () => {
   it("renders all retained row actions", () => {
     const markup = renderMerchantTable();
 
+    expect(markup).toContain('aria-label="Open details for Blue Bottle"');
     expect(markup).toContain('aria-label="Apply Blue Bottle');
     expect(markup).toContain('aria-label="Edit Blue Bottle"');
     expect(markup).toContain('aria-label="Merge Blue Bottle"');
     expect(markup).toContain('aria-label="Delete Blue Bottle"');
+  });
+
+  it("offers Apply all through a confirmation dialog", () => {
+    const markup = renderMerchantTable();
+
+    expect(markup).toContain("Apply all");
   });
 });
