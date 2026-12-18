@@ -294,18 +294,24 @@ export function ManagementTableState({
         aria-live="polite"
         aria-label={loadingLabel}
         data-slot="management-table-loading"
-        className={cn("divide-y divide-border/70", className)}
+        className={cn("@container divide-y divide-border/70", className)}
       >
         <span className="sr-only">{loadingLabel}</span>
         {Array.from({ length: loadingRows }, (_, index) => (
           <div
             key={index}
-            className="flex min-h-14 items-center gap-3 px-3 py-3 sm:px-4"
+            className="grid grid-cols-2 items-start gap-x-3 gap-y-2 px-3 py-2.5 @min-[60rem]:flex @min-[60rem]:min-h-12 @min-[60rem]:items-center @min-[60rem]:gap-3 @min-[60rem]:px-3 @min-[60rem]:py-2"
           >
-            <Skeleton className="h-3.5 w-16 shrink-0" />
-            <Skeleton className="h-3.5 min-w-0 flex-1" />
-            <Skeleton className="hidden h-3.5 w-24 shrink-0 sm:block" />
-            <Skeleton className="h-3.5 w-16 shrink-0" />
+            <Skeleton className="col-start-1 row-start-1 h-3 w-20 @min-[60rem]:w-16 @min-[60rem]:shrink-0" />
+            <div className="col-span-2 col-start-1 row-start-2 flex flex-col gap-1.5 @min-[60rem]:col-span-1 @min-[60rem]:col-start-auto @min-[60rem]:row-auto @min-[60rem]:min-w-0 @min-[60rem]:flex-1">
+              <Skeleton className="h-4 w-2/5 @min-[60rem]:h-3.5 @min-[60rem]:w-32" />
+              <Skeleton className="h-3 w-1/4 @min-[60rem]:w-24" />
+            </div>
+            <Skeleton className="col-start-1 row-start-4 h-3 w-20 @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:w-24 @min-[60rem]:shrink-0" />
+            <Skeleton className="col-start-2 row-start-4 h-3 w-12 justify-self-end @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:w-16 @min-[60rem]:shrink-0" />
+            <Skeleton className="col-start-2 row-start-1 h-4 w-16 justify-self-end @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:h-3.5 @min-[60rem]:w-20 @min-[60rem]:shrink-0" />
+            <Skeleton className="col-start-1 row-start-3 h-6 w-24 rounded-full @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:h-7 @min-[60rem]:w-20 @min-[60rem]:shrink-0" />
+            <Skeleton className="hidden @min-[60rem]:block @min-[60rem]:size-8 @min-[60rem]:shrink-0 @min-[60rem]:rounded-full" />
           </div>
         ))}
       </div>

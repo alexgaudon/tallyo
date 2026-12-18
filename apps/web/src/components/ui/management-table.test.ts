@@ -9,6 +9,7 @@ import {
   ManagementTableHeaderCell,
   ManagementTableCell,
   ManagementTableRow,
+  ManagementTableState,
 } from "@/components/ui/management-table";
 
 function renderTable() {
@@ -105,5 +106,23 @@ describe("management table", () => {
       /\blg:(?:table|table-fixed|table-header-group|table-row-group|table-row|table-cell|hidden)\b/,
     );
     expect(markup).not.toMatch(/\blg:border-l-/);
+  });
+});
+
+describe("management table loading state", () => {
+  it("uses neutral skeleton bars shaped for compact records and wide tables", () => {
+    const markup = renderToStaticMarkup(
+      createElement(ManagementTableState, {
+        state: "loading",
+        loadingLabel: "Loading records",
+        loadingRows: 2,
+      }),
+    );
+
+    expect(markup).toContain("@container");
+    expect(markup).toContain("@min-[60rem]:flex");
+    expect(markup).toContain("grid-cols-2");
+    expect(markup).not.toContain("bg-accent");
+    expect(markup.match(/bg-muted/g)).toHaveLength(16);
   });
 });
