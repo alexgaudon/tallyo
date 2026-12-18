@@ -243,6 +243,10 @@ export function RecordDrawer({
   }, [open]);
 
   useEffect(() => {
+    if (!dirty) allowCloseRef.current = false;
+  }, [dirty]);
+
+  useEffect(() => {
     if (!open || contentKey === undefined) return;
     bodyRef.current?.scrollTo({ top: 0 });
   }, [contentKey, open]);
@@ -260,10 +264,17 @@ export function RecordDrawer({
   const blocker = useBlocker({
     disabled: !open,
     withResolver: true,
-    shouldBlockFn: useCallback(
-      () => openRef.current && dirtyRef.current && !allowCloseRef.current,
-      [],
-    ),
+    shouldBlockFn: useCallback(() => {
+      if (!openRef.current || !dirtyRef.current) return false;
+      // One-shot authorization for the navigation initiated by our own
+      // confirmed close; any later navigation while the drawer stays mounted
+      // must be guarded again.
+      if (allowCloseRef.current) {
+        allowCloseRef.current = false;
+        return false;
+      }
+      return true;
+    }, []),
     enableBeforeUnload: useCallback(
       () => openRef.current && dirtyRef.current && !allowCloseRef.current,
       [],
@@ -301,14 +312,18 @@ export function RecordDrawer({
   }, [blocker]);
 
   const handleConfirmDiscard = useCallback(() => {
-    allowCloseRef.current = true;
+    const blockedNavigation = blocker.status === "blocked";
     setConfirmReason(null);
     confirmReasonRef.current = null;
-    if (blocker.status === "blocked") {
+    if (!blockedNavigation) allowCloseRef.current = true;
+    // The draft is discarded on every confirmed path, including a blocked
+    // Back/URL navigation that keeps the same drawer mounted on another
+    // record. Call it once, before either closing or proceeding.
+    onDiscard?.();
+    if (blockedNavigation) {
       blocker.proceed?.();
       return;
     }
-    onDiscard?.();
     onOpenChange(false);
   }, [blocker, onDiscard, onOpenChange]);
 
