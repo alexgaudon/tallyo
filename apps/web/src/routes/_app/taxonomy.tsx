@@ -121,7 +121,9 @@ function RouteComponent() {
       orpc.merchants.applyMerchant.mutationOptions({ onSuccess: refresh }),
     );
   const { mutateAsync: applyAllMerchants, isPending: isApplyingAll } =
-    useMutation(orpc.merchants.applyAllMerchants.mutationOptions());
+    useMutation(
+      orpc.merchants.applyAllMerchants.mutationOptions({ onSuccess: refresh }),
+    );
 
   const handleApplyAllMerchants = async () => {
     try {
