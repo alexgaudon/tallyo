@@ -8,6 +8,7 @@ import { format, parseISO } from "date-fns";
 import { PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { RuleTransactionsPopover } from "@/components/recurring/rule-transactions-popover";
 import { RuleForm } from "@/components/recurring/rule-form";
 import {
   AlertDialog,
@@ -316,6 +317,12 @@ function RuleRow({
           />
           {rule.isActive ? "Active" : "Paused"}
         </label>
+
+        {/* Drill-down: matching transactions. Rules without a merchant or
+            category have nothing to match against, so no dead control. */}
+        {rule.merchantId || rule.categoryId ? (
+          <RuleTransactionsPopover rule={rule} />
+        ) : null}
 
         <Button
           variant="ghost"
