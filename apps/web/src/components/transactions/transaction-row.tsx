@@ -209,12 +209,12 @@ export const TransactionRow = memo(function TransactionRow({
     <ManagementTableRow
       accent={!transaction.reviewed}
       aria-busy={pendingKind ? true : undefined}
-      className="grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 lg:h-13 lg:items-center lg:gap-0 lg:px-0 lg:py-0 lg:[&>td]:py-1.5"
+      className="grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 @min-[60rem]:h-13 @min-[60rem]:items-center @min-[60rem]:gap-0 @min-[60rem]:px-0 @min-[60rem]:py-0 @min-[60rem]:[&>td]:py-1.5"
     >
       {/* Date */}
       <ManagementTableCell
         label="Date"
-        className="col-start-1 row-start-1 self-center lg:col-auto lg:row-auto lg:self-auto"
+        className="col-start-1 row-start-1 self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
       >
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <Tooltip>
@@ -244,12 +244,12 @@ export const TransactionRow = memo(function TransactionRow({
       {/* Merchant */}
       <ManagementTableCell
         label="Merchant"
-        className="col-span-2 lg:col-span-1"
+        className="col-span-2 @min-[60rem]:col-span-1"
       >
         {/* The raw bank descriptor: the thing you actually match a merchant
             against, and the input to keyword matching. */}
         <div
-          className="mb-1 truncate text-xs text-muted-foreground lg:mb-0.5"
+          className="mb-1 truncate text-xs text-muted-foreground @min-[60rem]:mb-0.5"
           title={transaction.transactionDetails}
         >
           {transaction.transactionDetails}
@@ -279,7 +279,7 @@ export const TransactionRow = memo(function TransactionRow({
             <Button
               variant="ghost"
               size="sm"
-              className="h-auto max-w-full justify-start p-1 text-muted-foreground transition-soft hover:bg-muted/50 hover:text-foreground lg:py-0.5"
+              className="h-auto max-w-full justify-start p-1 text-muted-foreground transition-soft hover:bg-muted/50 hover:text-foreground @min-[60rem]:py-0.5"
               onClick={() =>
                 transaction.merchant &&
                 onMerchantClick?.(transaction.merchant.id)
@@ -330,7 +330,7 @@ export const TransactionRow = memo(function TransactionRow({
       {/* Category */}
       <ManagementTableCell
         label="Category"
-        className="col-span-2 lg:col-span-1"
+        className="col-span-2 @min-[60rem]:col-span-1"
       >
         {transaction.reviewed ? (
           <div className="flex items-center gap-2">
@@ -392,7 +392,10 @@ export const TransactionRow = memo(function TransactionRow({
       </ManagementTableCell>
 
       {/* Notes */}
-      <ManagementTableCell label="Notes" className="col-span-2 lg:col-span-1">
+      <ManagementTableCell
+        label="Notes"
+        className="col-span-2 @min-[60rem]:col-span-1"
+      >
         <input
           type="text"
           value={note}
@@ -409,7 +412,7 @@ export const TransactionRow = memo(function TransactionRow({
           }}
           placeholder="Add notes..."
           aria-label="Transaction notes"
-          className="h-11 w-full rounded-md border border-input bg-background/80 px-2 text-base transition-soft focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:cursor-not-allowed disabled:opacity-50 lg:h-9 lg:text-sm"
+          className="h-11 w-full rounded-md border border-input bg-background/80 px-2 text-base transition-soft focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:cursor-not-allowed disabled:opacity-50 @min-[60rem]:h-9 @min-[60rem]:text-sm"
           disabled={pendingKind === "notes"}
         />
       </ManagementTableCell>
@@ -419,7 +422,7 @@ export const TransactionRow = memo(function TransactionRow({
       <ManagementTableCell
         label="Amount"
         align="right"
-        className="col-start-2 row-start-1 lg:col-auto lg:row-auto"
+        className="col-start-2 row-start-1 @min-[60rem]:col-auto @min-[60rem]:row-auto"
       >
         <div className="flex justify-end">
           <CurrencyAmount
@@ -431,7 +434,7 @@ export const TransactionRow = memo(function TransactionRow({
       </ManagementTableCell>
 
       {/* Actions */}
-      <ManagementTableCell className="col-span-2 lg:col-span-1">
+      <ManagementTableCell className="col-span-2 @min-[60rem]:col-span-1">
         <RowActions>
           <RowActionButton
             label={

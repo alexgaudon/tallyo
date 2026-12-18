@@ -71,8 +71,10 @@ interface ManagementTableProps extends ComponentProps<"table"> {
 }
 
 /**
- * Semantic table on desktop (`lg+`) and a block flow on smaller screens so
- * consumers can lay each cell out as a compact record without sideways scroll.
+ * Semantic table when its own container is wide enough (`60rem+`) and a block
+ * flow in narrower containers so consumers can lay each cell out as a compact
+ * record without sideways scroll. The scroll wrapper is the query container so
+ * layout follows the table's actual width rather than the viewport.
  */
 export function ManagementTable({
   className,
@@ -84,13 +86,16 @@ export function ManagementTable({
   return (
     <div
       data-slot="management-table-scroll"
-      className={cn("min-w-0", scrolls && "overflow-auto overscroll-contain")}
+      className={cn(
+        "@container min-w-0",
+        scrolls && "overflow-auto overscroll-contain",
+      )}
       style={scrolls ? { maxHeight } : undefined}
     >
       <table
         data-slot="management-table"
         className={cn(
-          "block w-full border-separate border-spacing-0 text-sm lg:table lg:table-fixed",
+          "block w-full border-separate border-spacing-0 text-sm @min-[60rem]:table @min-[60rem]:table-fixed",
           className,
         )}
         {...props}
@@ -109,7 +114,7 @@ export function ManagementTableHead({
     <thead
       data-slot="management-table-head"
       className={cn(
-        "hidden bg-muted text-muted-foreground lg:table-header-group",
+        "hidden bg-muted text-muted-foreground @min-[60rem]:table-header-group",
         className,
       )}
       {...props}
@@ -191,7 +196,7 @@ export function ManagementTableBody({
     <tbody
       data-slot="management-table-body"
       className={cn(
-        "block lg:table-row-group [&>tr:last-child>td]:border-b-0",
+        "block @min-[60rem]:table-row-group [&>tr:last-child>td]:border-b-0",
         className,
       )}
       {...props}
@@ -216,9 +221,9 @@ export function ManagementTableRow({
       data-slot="management-table-row"
       data-selected={selected ? "true" : undefined}
       className={cn(
-        "block border-b border-border/70 transition-soft last:border-b-0 hover:bg-muted/35 focus-within:bg-muted/30 data-[selected=true]:bg-accent/10 lg:table-row lg:border-b-0",
+        "block border-b border-border/70 transition-soft last:border-b-0 hover:bg-muted/35 focus-within:bg-muted/30 data-[selected=true]:bg-accent/10 @min-[60rem]:table-row @min-[60rem]:border-b-0",
         accent &&
-          "border-l-2 border-l-accent lg:border-l-0 lg:[&>td:first-child]:border-l-2 lg:[&>td:first-child]:border-l-accent",
+          "border-l-2 border-l-accent @min-[60rem]:border-l-0 @min-[60rem]:[&>td:first-child]:border-l-2 @min-[60rem]:[&>td:first-child]:border-l-accent",
         className,
       )}
       {...props}
@@ -244,7 +249,7 @@ export function ManagementTableCell({
     <td
       data-slot="management-table-cell"
       className={cn(
-        "block min-w-0 align-middle lg:table-cell lg:border-b lg:border-border/70 lg:px-3 lg:py-2",
+        "block min-w-0 align-middle @min-[60rem]:table-cell @min-[60rem]:border-b @min-[60rem]:border-border/70 @min-[60rem]:px-3 @min-[60rem]:py-2",
         align === "right" && "text-right",
         align === "center" && "text-center",
         className,
@@ -252,7 +257,7 @@ export function ManagementTableCell({
       {...props}
     >
       {label ? (
-        <span className="mb-0.5 block text-[11px] font-medium text-muted-foreground lg:hidden">
+        <span className="mb-0.5 block text-[11px] font-medium text-muted-foreground @min-[60rem]:hidden">
           {label}
         </span>
       ) : null}

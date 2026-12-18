@@ -111,7 +111,10 @@ describe("transaction ledger table", () => {
     const mobileLabels = cells
       .slice(0, 5)
       .map(
-        (cell) => cell.match(/<span[^>]*lg:hidden[^>]*>([^<]+)<\/span>/)?.[1],
+        (cell) =>
+          cell.match(
+            /<span[^>]*@min-\[60rem\]:hidden[^>]*>([^<]+)<\/span>/,
+          )?.[1],
       );
     expect(mobileLabels).toEqual([
       "Date",
@@ -122,17 +125,20 @@ describe("transaction ledger table", () => {
     ]);
   });
 
-  it("uses the responsive table row only at lg and keeps mobile placement", () => {
+  it("uses the responsive table row only in wide containers and keeps mobile placement", () => {
     const markup = renderLedger();
 
     expect(markup).toMatch(
       /data-slot="management-table-row"[^>]*class="[^"]*\bgrid\b/,
     );
     expect(markup).toMatch(
-      /data-slot="management-table-row"[^>]*class="[^"]*lg:table-row/,
+      /data-slot="management-table-row"[^>]*class="[^"]*@min-\[60rem\]:table-row/,
+    );
+    expect(markup).not.toMatch(
+      /data-slot="management-table-row"[^>]*class="[^"]*\blg:/,
     );
     expect(markup).toMatch(
-      /class="[^"]*col-start-2 row-start-1 lg:col-auto lg:row-auto/,
+      /class="[^"]*col-start-2 row-start-1 @min-\[60rem\]:col-auto @min-\[60rem\]:row-auto/,
     );
   });
 
