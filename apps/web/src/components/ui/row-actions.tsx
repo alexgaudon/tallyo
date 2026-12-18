@@ -99,6 +99,7 @@ interface RowActionMenuProps {
   align?: "start" | "center" | "end";
   triggerClassName?: string;
   contentClassName?: string;
+  onCloseAutoFocus?: ComponentProps<typeof DropdownMenuContent>["onCloseAutoFocus"];
 }
 
 /**
@@ -113,6 +114,7 @@ export function RowActionMenu({
   align = "end",
   triggerClassName,
   contentClassName,
+  onCloseAutoFocus,
 }: RowActionMenuProps) {
   const hasItems = groups.some((group) => group.items.length > 0);
   if (!hasItems) return null;
@@ -136,6 +138,7 @@ export function RowActionMenu({
       <DropdownMenuContent
         align={align}
         className={cn("min-w-44", contentClassName)}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         {groups.map((group, groupIndex) => (
           <div key={group.label ?? groupIndex}>

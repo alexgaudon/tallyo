@@ -30,9 +30,7 @@ export function UpcomingPanel({
   const items = [...(data?.items ?? [])].sort(
     (a, b) => statusOrder[a.status] - statusOrder[b.status],
   );
-  const projectedNet = items
-    .filter((item) => item.status !== "recorded")
-    .reduce((total, item) => total + item.amount, 0);
+  const projectedNet = data?.summary.net ?? 0;
 
   return (
     <div className="space-y-3">
@@ -101,10 +99,14 @@ export function UpcomingPanel({
               className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2"
             >
               <div className="min-w-0">
-                <div className="text-sm font-medium wrap-anywhere text-foreground">
+                <Link
+                  to="/recurring"
+                  search={{ rule: item.ruleId }}
+                  className="inline-flex min-h-11 items-center text-sm font-medium wrap-anywhere text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0"
+                >
                   {item.name}
                   {item.isAmountEstimated ? " ≈" : ""}
-                </div>
+                </Link>
                 <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                   <time dateTime={item.date}>
                     {format(parseISO(item.date), "MMM d")}
@@ -126,6 +128,15 @@ export function UpcomingPanel({
                         ? "Recorded"
                         : "Upcoming"}
                   </span>
+                  {item.matchedTransactionId ? (
+                    <Link
+                      to="/transactions"
+                      search={{ transactionId: item.matchedTransactionId }}
+                      className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0"
+                    >
+                      Matched transaction
+                    </Link>
+                  ) : null}
                 </div>
               </div>
               <CurrencyAmount

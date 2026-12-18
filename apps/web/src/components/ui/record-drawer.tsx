@@ -80,9 +80,11 @@ export interface RecordDrawerProps {
   headerActions?: ReactNode;
   /**
    * Commit/secondary actions pinned to the bottom. On phones they stack
-   * full-width; from `sm` upward they align to the right in DOM order.
+   * full-width; from `sm` upward they align to the right in DOM order. Pass a
+   * function to receive `requestClose`, which runs the same dirty-close guard
+   * as Escape, the scrim, and browser Back (for a Cancel button).
    */
-  footer?: ReactNode;
+  footer?: ReactNode | ((requestClose: () => void) => ReactNode);
   children: ReactNode;
   /**
    * Whether the form currently has unsaved edits. Closing via Escape, the
@@ -371,8 +373,14 @@ export function RecordDrawer({
     className: headerClassName,
   };
 
+  const requestClose = useCallback(() => {
+    handleOpenChange(false);
+  }, [handleOpenChange]);
+
+  const footerContent =
+    typeof footer === "function" ? footer(requestClose) : footer;
   const hasFooter =
-    footer !== undefined && footer !== null && footer !== false;
+    footerContent !== undefined && footerContent !== null && footerContent !== false;
 
   const confirmDialog = (
     <AlertDialog
@@ -472,7 +480,7 @@ export function RecordDrawer({
                     footerClassName,
                   )}
                 >
-                  {footer}
+                  {footerContent}
                 </footer>
               ) : null}
             </DrawerPrimitive.Content>
@@ -519,7 +527,7 @@ export function RecordDrawer({
                   footerClassName,
                 )}
               >
-                {footer}
+                {footerContent}
               </footer>
             ) : null}
           </DialogPrimitive.Content>
