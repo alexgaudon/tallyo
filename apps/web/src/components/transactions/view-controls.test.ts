@@ -93,6 +93,7 @@ describe("transaction view controls", () => {
 
   it("renders removable chips and a clear action for active filters", () => {
     const markup = renderControls({
+      transactionId: "tx_1",
       from: "2024-01-01",
       to: "2024-01-31",
       categories: ["cat_1", "cat_2"],
@@ -107,6 +108,7 @@ describe("transaction view controls", () => {
     const text = stripTags(markup);
 
     for (const label of [
+      "Selected transaction",
       "Search: coffee",
       "From 2024-01-01",
       "To 2024-01-31",
@@ -121,7 +123,9 @@ describe("transaction view controls", () => {
     ]) {
       expect(text).toContain(label);
     }
+    expect(markup).toContain('aria-label="Remove Selected transaction"');
     expect(markup).toContain('aria-label="Remove Search: coffee"');
+    expect(markup).not.toContain("tx_1");
     expect(markup).toContain('aria-label="Remove Category: Food"');
     expect(markup).toContain('aria-label="Remove No merchant"');
     expect(text).toContain("Clear filters");

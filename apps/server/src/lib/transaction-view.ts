@@ -57,6 +57,7 @@ export const transactionViewFilterSchema = z.object({
     .optional(),
   categories: z.array(z.string()).optional(),
   merchants: z.array(z.string()).optional(),
+  transactionId: z.string().trim().min(1).optional(),
   text: z.string().optional(),
   reviewState: transactionReviewStateSchema.default("all"),
   withoutMerchant: z.boolean().optional(),
@@ -141,6 +142,10 @@ export function buildTransactionWhere(
 
   if (filter.merchants && filter.merchants.length > 0) {
     conditions.push(inArray(transaction.merchantId, filter.merchants));
+  }
+
+  if (filter.transactionId) {
+    conditions.push(eq(transaction.id, filter.transactionId));
   }
 
   if (filter.reviewState === "reviewed") {

@@ -12,6 +12,7 @@ export const viewSearchSchema = z.object({
   to: z.string().optional(),
   categories: z.array(z.string()).optional(),
   merchants: z.array(z.string()).optional(),
+  transactionId: z.string().optional(),
   q: z.string().optional(),
   review: z.enum(["all", "reviewed", "unreviewed"]).default("all"),
   noMerchant: z.boolean().optional(),
@@ -51,6 +52,7 @@ export function viewToFilter(search: ViewSearch, scope: ViewScope = "ledger") {
         : undefined,
     categories: search.categories?.length ? search.categories : undefined,
     merchants: search.merchants?.length ? search.merchants : undefined,
+    transactionId: search.transactionId || undefined,
     text: search.q || undefined,
     reviewState: search.review,
     withoutMerchant: search.noMerchant,
@@ -97,6 +99,7 @@ export function hasActiveViewFilters(search: ViewSearch): boolean {
     search.to ||
     search.categories?.length ||
     search.merchants?.length ||
+    search.transactionId ||
     search.q ||
     search.noMerchant ||
     search.side !== "all" ||
@@ -157,6 +160,13 @@ export function getViewFilterChips(
 ): ViewFilterChipDescriptor[] {
   const chips: ViewFilterChipDescriptor[] = [];
 
+  if (search.transactionId) {
+    chips.push({
+      key: "transactionId",
+      label: "Selected transaction",
+      clear: { transactionId: undefined },
+    });
+  }
   if (search.q) {
     chips.push({
       key: "q",

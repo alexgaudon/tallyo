@@ -35,6 +35,7 @@ import { shiftMonth } from "@/lib/spend-calendar";
 const lensFilterSchema = {
   categories: z.array(z.string()).optional(),
   merchants: z.array(z.string()).optional(),
+  transactionId: z.string().optional(),
   q: z.string().optional(),
   review: z.enum(["all", "reviewed", "unreviewed"]).optional(),
   noMerchant: z.boolean().optional(),
@@ -172,6 +173,7 @@ function RouteComponent() {
         ...prev,
         categories: next.categories,
         merchants: next.merchants,
+        transactionId: next.transactionId,
         q: next.q,
         review: next.review,
         noMerchant: next.noMerchant,
@@ -192,6 +194,7 @@ function RouteComponent() {
     to: search.to,
     categories: search.categories,
     merchants: search.merchants,
+    transactionId: search.transactionId,
     q: search.q,
     review: search.review,
     noMerchant: search.noMerchant,
@@ -493,7 +496,7 @@ function RouteComponent() {
                 from={range.from}
                 to={range.to}
                 onTransactionSelect={(transactionId, title) =>
-                  openTransactionsLens(title, { q: transactionId })
+                  openTransactionsLens(title, { transactionId })
                 }
               />
             </ChartFrame>
