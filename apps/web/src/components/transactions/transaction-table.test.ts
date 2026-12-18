@@ -63,6 +63,7 @@ function sampleMutations(pending: Record<string, string> = {}) {
 function renderLedger(
   overrides: Record<string, unknown> = {},
   pending: Record<string, string> = {},
+  onOpenTransaction?: (transactionId: string) => void,
 ) {
   return renderToStaticMarkup(
     createElement(TransactionList, {
@@ -77,6 +78,7 @@ function renderLedger(
       onEditCategory: () => {},
       onCreateMerchant: () => {},
       onCreateCategory: () => {},
+      onOpenTransaction,
     }),
   );
 }
@@ -178,20 +180,38 @@ describe("transaction ledger table", () => {
     expect(categoryCell).toContain('title="Food &amp; Dining → Coffee"');
   });
 
-  it("uses a notes presence indicator instead of a permanent input", () => {
+  it("shows a read-only notes presence indicator without inline editing", () => {
     const withNote = renderLedger();
     const withNoteCell = getCells(withNote)[3];
 
     expect(withNoteCell).not.toContain("<input");
-    expect(withNoteCell).toContain('aria-label="Edit note: Team coffee"');
+    expect(withNoteCell).not.toContain("<button");
     expect(withNoteCell).toContain("Team coffee");
 
     const blank = renderLedger({ notes: null });
     const blankCell = getCells(blank)[3];
 
     expect(blankCell).not.toContain("<input");
-    expect(blankCell).toContain('aria-label="Add note"');
-    expect(blankCell).toContain("Add note");
+    expect(blankCell).not.toContain("<button");
+    expect(blankCell).toContain("—");
+    expect(blankCell).not.toContain("Add note");
+  });
+
+  it("exposes row-level drawer activation only when a handler is provided", () => {
+    const withoutDrawer = renderLedger();
+    expect(withoutDrawer).not.toMatch(
+      /data-slot="management-table-row"[^>]*tabindex="0"/,
+    );
+    expect(withoutDrawer).not.toContain("cursor-pointer");
+
+    const withDrawer = renderLedger({}, {}, () => {});
+    expect(withDrawer).toMatch(
+      /data-slot="management-table-row"[^>]*tabindex="0"/,
+    );
+    expect(withDrawer).toContain(
+      'aria-label="Open transaction details for Blue Bottle Coffee"',
+    );
+    expect(withDrawer).toContain("cursor-pointer");
   });
 
   it("keeps ordinary amounts neutral and reserves amber for review", () => {
@@ -239,8 +259,6 @@ describe("transaction ledger table", () => {
     expect(markup).toContain("col-start-1 row-start-4 min-w-0");
     expect(markup).toContain("col-start-2 row-start-4 min-w-0");
     expect(markup).toContain("@min-[60rem]:col-auto");
-    expect(markup).toContain("@min-[60rem]:min-h-7");
-    expect(markup).toContain("@min-[60rem]:h-8");
   });
 
   it("does not leave viewport lg layout classes on row cells or controls", () => {

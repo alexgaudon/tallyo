@@ -12,16 +12,19 @@ import { PageHeader, pageContentWidth } from "@/components/layout/page-header";
 import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dialog";
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
 import { SplitTransactionDialog } from "@/components/transactions/split-transaction-dialog";
+import { TransactionDetailDrawer } from "@/components/transactions/transaction-detail-drawer";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { ViewControls } from "@/components/transactions/view-controls";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
 import { EntityPickerProvider } from "@/components/ui/entity-picker-sheet";
 import { type PaginationInfo, Paginator } from "@/components/ui/paginator";
 import { Panel } from "@/components/ui/panel";
+import { useRecordDrawerUrl } from "@/hooks/use-record-drawer-url";
 import {
   type LedgerTransaction,
   useTransactionMutations,
 } from "@/hooks/use-transaction-mutations";
+import { getPendingKindForTransaction } from "@/lib/transaction-detail";
 import {
   hasActiveViewFilters,
   type ViewSearch,
@@ -45,11 +48,19 @@ type ViewSummary = Awaited<
  */
 const reportsSearchSchema = viewSearchSchema.extend({
   side: z.enum(["all", "income", "expense"]).default("expense"),
+  // Detail drawer record; UI-only, so the loader ignores it.
+  transaction: z
+    .union([z.string(), z.number()])
+    .transform((value) => String(value))
+    .optional(),
 });
 
 export const Route = createFileRoute("/_app/reports")({
   validateSearch: reportsSearchSchema,
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => {
+    const { transaction: _transaction, ...view } = search;
+    return view;
+  },
   loader: ({ context: { queryClient }, deps }) =>
     Promise.all([
       queryClient.ensureQueryData(viewQueryOptions(deps)),
@@ -80,9 +91,25 @@ function RouteComponent() {
   const [splitDialog, setSplitDialog] = useState<{
     open: boolean;
     transaction: LedgerTransaction | null;
-  }>({ open: false, transaction: null });
+    fromDrawer: boolean;
+  }>({ open: false, transaction: null, fromDrawer: false });
+
+  const {
+    open: transactionDrawerOpen,
+    recordId,
+    openRecord,
+    closeRecord,
+    onOpenChange: onTransactionDrawerOpenChange,
+  } = useRecordDrawerUrl({ param: "transaction" });
 
   const transactions = data?.transactions ?? [];
+  const selectedTransaction = recordId
+    ? (transactions.find((transaction) => transaction.id === recordId) ?? null)
+    : null;
+  const selectedPendingKind = getPendingKindForTransaction(
+    selectedTransaction?.id,
+    mutations.pending,
+  );
   const pagination: PaginationInfo = data?.pagination ?? {
     total: 0,
     page: search.page,
@@ -158,7 +185,7 @@ function RouteComponent() {
             onSortChange={handleSortChange}
             isLoading={isLoading}
             onCustomSplit={(transaction) =>
-              setSplitDialog({ open: true, transaction })
+              setSplitDialog({ open: true, transaction, fromDrawer: false })
             }
             onEditMerchant={(merchantId) =>
               setEditMerchant({ open: true, merchantId })
@@ -170,6 +197,7 @@ function RouteComponent() {
             onCreateCategory={() => setCreateCategoryOpen(true)}
             onMerchantClick={handleMerchantClick}
             onCategoryClick={handleCategoryClick}
+            onOpenTransaction={(transactionId) => openRecord(transactionId)}
           />
 
           <Paginator
@@ -218,16 +246,46 @@ function RouteComponent() {
           }
         />
 
+        <TransactionDetailDrawer
+          open={transactionDrawerOpen}
+          recordId={recordId}
+          transaction={selectedTransaction}
+          ledgerTransactions={transactions}
+          mutations={mutations}
+          pendingKind={selectedPendingKind}
+          isLoading={isLoading}
+          onOpenChange={onTransactionDrawerOpenChange}
+          onClose={closeRecord}
+          onOpenTransaction={(transactionId) => openRecord(transactionId)}
+          onCustomSplit={(transaction) =>
+            setSplitDialog({ open: true, transaction, fromDrawer: true })
+          }
+          onEditMerchant={(merchantId) =>
+            setEditMerchant({ open: true, merchantId })
+          }
+          onEditCategory={(categoryId) =>
+            setEditCategory({ open: true, categoryId })
+          }
+          onCreateMerchant={() => setCreateMerchantOpen(true)}
+          onCreateCategory={() => setCreateCategoryOpen(true)}
+        />
+
         <SplitTransactionDialog
           open={splitDialog.open}
           onOpenChange={(open) =>
             setSplitDialog({
               open,
               transaction: open ? splitDialog.transaction : null,
+              fromDrawer: open ? splitDialog.fromDrawer : false,
             })
           }
           transaction={splitDialog.transaction}
           queryKey={viewKey}
+          onSuccess={() => {
+            if (splitDialog.fromDrawer) {
+              closeRecord({ ignoreBlocker: true });
+            }
+          }}
         />
       </div>
     </EntityPickerProvider>

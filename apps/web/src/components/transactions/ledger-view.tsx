@@ -6,14 +6,17 @@ import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dia
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
 import { ReviewCard } from "@/components/transactions/review-card";
 import { SplitTransactionDialog } from "@/components/transactions/split-transaction-dialog";
+import { TransactionDetailDrawer } from "@/components/transactions/transaction-detail-drawer";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { ViewControls } from "@/components/transactions/view-controls";
 import { type PaginationInfo, Paginator } from "@/components/ui/paginator";
 import { Panel } from "@/components/ui/panel";
+import { useRecordDrawerUrl } from "@/hooks/use-record-drawer-url";
 import {
   type LedgerTransaction,
   useTransactionMutations,
 } from "@/hooks/use-transaction-mutations";
+import { getPendingKindForTransaction } from "@/lib/transaction-detail";
 import {
   hasActiveViewFilters,
   type ViewScope,
@@ -67,9 +70,25 @@ export function LedgerView({
   const [splitDialog, setSplitDialog] = useState<{
     open: boolean;
     transaction: LedgerTransaction | null;
-  }>({ open: false, transaction: null });
+    fromDrawer: boolean;
+  }>({ open: false, transaction: null, fromDrawer: false });
+
+  const {
+    open: transactionDrawerOpen,
+    recordId,
+    openRecord,
+    closeRecord,
+    onOpenChange: onTransactionDrawerOpenChange,
+  } = useRecordDrawerUrl({ param: "transaction" });
 
   const transactions = data?.transactions ?? [];
+  const selectedTransaction = recordId
+    ? (transactions.find((transaction) => transaction.id === recordId) ?? null)
+    : null;
+  const selectedPendingKind = getPendingKindForTransaction(
+    selectedTransaction?.id,
+    mutations.pending,
+  );
   const pagination: PaginationInfo = data?.pagination ?? {
     total: 0,
     page: view.page,
@@ -121,7 +140,7 @@ export function LedgerView({
         onSortChange={(sort) => onViewChange({ ...view, sort, page: 1 })}
         isLoading={isLoading}
         onCustomSplit={(transaction) =>
-          setSplitDialog({ open: true, transaction })
+          setSplitDialog({ open: true, transaction, fromDrawer: false })
         }
         onEditMerchant={(merchantId) =>
           setEditMerchant({ open: true, merchantId })
@@ -137,6 +156,7 @@ export function LedgerView({
         onCategoryClick={(categoryId) =>
           onViewChange({ ...view, categories: [categoryId], page: 1 })
         }
+        onOpenTransaction={(transactionId) => openRecord(transactionId)}
       />
 
       <Paginator
@@ -185,16 +205,46 @@ export function LedgerView({
         }
       />
 
+      <TransactionDetailDrawer
+        open={transactionDrawerOpen}
+        recordId={recordId}
+        transaction={selectedTransaction}
+        ledgerTransactions={transactions}
+        mutations={mutations}
+        pendingKind={selectedPendingKind}
+        isLoading={isLoading}
+        onOpenChange={onTransactionDrawerOpenChange}
+        onClose={closeRecord}
+        onOpenTransaction={(transactionId) => openRecord(transactionId)}
+        onCustomSplit={(transaction) =>
+          setSplitDialog({ open: true, transaction, fromDrawer: true })
+        }
+        onEditMerchant={(merchantId) =>
+          setEditMerchant({ open: true, merchantId })
+        }
+        onEditCategory={(categoryId) =>
+          setEditCategory({ open: true, categoryId })
+        }
+        onCreateMerchant={() => setCreateMerchantOpen(true)}
+        onCreateCategory={() => setCreateCategoryOpen(true)}
+      />
+
       <SplitTransactionDialog
         open={splitDialog.open}
         onOpenChange={(open) =>
           setSplitDialog({
             open,
             transaction: open ? splitDialog.transaction : null,
+            fromDrawer: open ? splitDialog.fromDrawer : false,
           })
         }
         transaction={splitDialog.transaction}
         queryKey={viewKey}
+        onSuccess={() => {
+          if (splitDialog.fromDrawer) {
+            closeRecord({ ignoreBlocker: true });
+          }
+        }}
       />
     </div>
   );

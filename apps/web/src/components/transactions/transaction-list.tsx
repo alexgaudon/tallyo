@@ -11,9 +11,9 @@ import {
 import type {
   LedgerTransaction,
   TransactionMutations,
-  TransactionPendingKind,
 } from "@/hooks/use-transaction-mutations";
 import { findMerchantsMatchingDetails } from "@/lib/merchant-suggestions";
+import { getPendingKindForTransaction } from "@/lib/transaction-detail";
 import { orpc } from "@/utils/orpc";
 import type { MerchantWithKeywordsAndCategory } from "../../../../server/src/routers";
 import { TransactionRow } from "./transaction-row";
@@ -34,17 +34,7 @@ interface TransactionListProps {
   onCreateCategory: () => void;
   onMerchantClick?: (merchantId: string) => void;
   onCategoryClick?: (categoryId: string) => void;
-}
-
-/** Which action (if any) is in flight for a given row. */
-function pendingKindForRow(
-  id: string,
-  pending: TransactionMutations["pending"],
-): TransactionPendingKind | null {
-  for (const kind of Object.keys(pending) as TransactionPendingKind[]) {
-    if (pending[kind] === id) return kind;
-  }
-  return null;
+  onOpenTransaction?: (transactionId: string) => void;
 }
 
 export function TransactionList({
@@ -62,6 +52,7 @@ export function TransactionList({
   onCreateCategory,
   onMerchantClick,
   onCategoryClick,
+  onOpenTransaction,
 }: TransactionListProps) {
   const { data: merchantsData } = useQuery(
     orpc.merchants.getUserMerchants.queryOptions(),
@@ -172,7 +163,10 @@ export function TransactionList({
               suggestedMerchant={
                 suggestedMerchantByTransactionId.get(transaction.id) ?? null
               }
-              pendingKind={pendingKindForRow(transaction.id, mutations.pending)}
+              pendingKind={getPendingKindForTransaction(
+                transaction.id,
+                mutations.pending,
+              )}
               mutations={mutations}
               onCustomSplit={onCustomSplit}
               onEditMerchant={onEditMerchant}
@@ -181,6 +175,7 @@ export function TransactionList({
               onCreateCategory={onCreateCategory}
               onMerchantClick={onMerchantClick}
               onCategoryClick={onCategoryClick}
+              onOpenTransaction={onOpenTransaction}
             />
           ))}
         </ManagementTableBody>

@@ -21,6 +21,8 @@ interface SplitTransactionDialogProps {
   onOpenChange: (open: boolean) => void;
   transaction: Transaction | null;
   queryKey: readonly unknown[];
+  /** Called after a successful split, after the dialog closes. */
+  onSuccess?: () => void;
 }
 
 interface SplitItem {
@@ -46,6 +48,7 @@ export function SplitTransactionDialog({
   onOpenChange,
   transaction,
   queryKey,
+  onSuccess,
 }: SplitTransactionDialogProps) {
   const queryClient = useQueryClient();
   const [splits, setSplits] = useState<SplitItem[]>([
@@ -88,6 +91,7 @@ export function SplitTransactionDialog({
         queryClient.invalidateQueries({ queryKey });
         onOpenChange(false);
         resetSplits();
+        onSuccess?.();
       },
       onError: (error) => {
         setError(error.message);

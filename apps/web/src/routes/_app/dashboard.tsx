@@ -55,6 +55,11 @@ const searchSchema = z.object({
   lens: z.enum(["transactions"]).optional(),
   lensTitle: z.string().optional(),
   lensScope: z.literal("insights").optional(),
+  // Detail drawer record; UI-only, so the canvas loader ignores it.
+  transaction: z
+    .union([z.string(), z.number()])
+    .transform((value) => String(value))
+    .optional(),
   ...lensFilterSchema,
 });
 

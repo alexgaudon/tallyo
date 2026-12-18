@@ -29,15 +29,19 @@ import { cn } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 
 const ledgerSearchSchema = viewSearchSchema.extend({
-  // UI-only affordance that opens the create dialog. It is not part of the
-  // transaction view, so it is excluded from the loader deps below.
+  // UI-only affordances. They are not part of the transaction view, so they
+  // are excluded from the loader deps below.
   create: z.boolean().optional(),
+  transaction: z
+    .union([z.string(), z.number()])
+    .transform((value) => String(value))
+    .optional(),
 });
 
 export const Route = createFileRoute("/_app/transactions")({
   validateSearch: ledgerSearchSchema,
   loaderDeps: ({ search }) => {
-    const { create: _create, ...view } = search;
+    const { create: _create, transaction: _transaction, ...view } = search;
     return view;
   },
   loader: ({ context: { queryClient }, deps }) =>
@@ -68,7 +72,11 @@ function RouteComponent() {
   const handleViewChange = (next: ViewSearch) => {
     navigate({
       to: "/transactions",
-      search: (prev) => ({ ...next, create: prev.create }),
+      search: (prev) => ({
+        ...next,
+        create: prev.create,
+        transaction: prev.transaction,
+      }),
     });
   };
 

@@ -3,10 +3,8 @@ import { format, parseISO } from "date-fns";
 import { Check, MoreHorizontal, Repeat, Trash } from "lucide-react";
 import {
   memo,
-  useEffect,
-  useRef,
-  useState,
   type KeyboardEvent,
+  type MouseEvent,
   type SyntheticEvent,
 } from "react";
 import { formatCategoryText } from "@/components/categories/category-select";
@@ -44,6 +42,7 @@ import type {
   TransactionMutations,
   TransactionPendingKind,
 } from "@/hooks/use-transaction-mutations";
+import { getMissingAssignment } from "@/lib/transaction-detail";
 import { cn } from "@/lib/utils";
 import type { MerchantWithKeywordsAndCategory } from "../../../../server/src/routers";
 import {
@@ -125,100 +124,24 @@ function stopRowActivation(event: SyntheticEvent) {
   event.stopPropagation();
 }
 
-function TransactionNotesCell({
+function TransactionNotesPresence({
   transaction,
-  pendingKind,
-  mutations,
 }: {
   transaction: LedgerTransaction;
-  pendingKind: TransactionPendingKind | null;
-  mutations: TransactionMutations;
 }) {
   const savedNote = transaction.notes ?? "";
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(savedNote);
-  const cancelRef = useRef(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (editing) inputRef.current?.focus();
-  }, [editing]);
-
-  const save = () => {
-    setEditing(false);
-    const next = draft === "" ? null : draft;
-    if ((transaction.notes ?? null) !== next) {
-      mutations.updateNotes({ id: transaction.id, notes: next });
-    }
-  };
-
-  const handleBlur = () => {
-    if (cancelRef.current) {
-      cancelRef.current = false;
-      return;
-    }
-    save();
-  };
-
-  const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    event.stopPropagation();
-    if (event.key === "Escape") {
-      event.preventDefault();
-      cancelRef.current = true;
-      setDraft(savedNote);
-      setEditing(false);
-      inputRef.current?.blur();
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      inputRef.current?.blur();
-    }
-  };
-
-  if (editing) {
-    return (
-      <input
-        ref={inputRef}
-        type="text"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={handleBlur}
-        onClick={stopRowActivation}
-        onKeyDown={handleInputKeyDown}
-        placeholder="Add notes..."
-        aria-label="Transaction notes"
-        className="h-9 w-full min-w-0 rounded-md border border-input bg-background/80 px-2 text-base transition-soft focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:cursor-not-allowed disabled:opacity-50 @min-[60rem]:h-8 @min-[60rem]:text-sm"
-        disabled={pendingKind === "notes"}
-      />
-    );
-  }
-
   const hasNote = savedNote.length > 0;
 
   return (
-    <button
-      type="button"
-      aria-label={hasNote ? `Edit note: ${savedNote}` : "Add note"}
-      title={hasNote ? savedNote : "Add note"}
-      disabled={pendingKind === "notes"}
-      onClick={() => {
-        cancelRef.current = false;
-        setDraft(savedNote);
-        setEditing(true);
-      }}
-      onKeyDown={stopRowActivation}
-      className="group flex min-h-11 w-full min-w-0 items-center justify-start rounded-md px-1 py-0.5 text-left text-xs text-muted-foreground transition-soft hover:bg-muted/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 @min-[60rem]:min-h-7"
-    >
-      {hasNote ? (
-        <span className="min-w-0 truncate">{savedNote}</span>
-      ) : (
-        <>
-          <span className="min-w-0 truncate @min-[60rem]:hidden">Add note</span>
-          <span aria-hidden="true" className="hidden @min-[60rem]:inline">
-            —
-          </span>
-        </>
+    <span
+      className={cn(
+        "block min-w-0 truncate px-1 text-xs",
+        hasNote ? "text-muted-foreground" : "text-muted-foreground/60",
       )}
-    </button>
+      title={hasNote ? savedNote : undefined}
+    >
+      {hasNote ? savedNote : "—"}
+    </span>
   );
 }
 
@@ -236,6 +159,7 @@ interface TransactionRowProps {
   onCreateCategory: () => void;
   onMerchantClick?: (merchantId: string) => void;
   onCategoryClick?: (categoryId: string) => void;
+  onOpenTransaction?: (transactionId: string) => void;
 }
 
 export const TransactionRow = memo(function TransactionRow({
@@ -251,19 +175,13 @@ export const TransactionRow = memo(function TransactionRow({
   onCreateCategory,
   onMerchantClick,
   onCategoryClick,
+  onOpenTransaction,
 }: TransactionRowProps) {
   const date = parseTransactionDate(transaction.date);
   const isUpcoming = isUpcomingTransaction(transaction.date);
   const isSplit = Boolean(transaction.splitGroupId);
 
-  const missingAssignment =
-    !transaction.category || !transaction.merchant
-      ? !transaction.category && !transaction.merchant
-        ? "Choose a merchant and category to finish review"
-        : !transaction.category
-          ? "Choose a category to finish review"
-          : "Choose a merchant to finish review"
-      : null;
+  const missingAssignment = getMissingAssignment(transaction);
   const isReviewDisabled = !transaction.reviewed && Boolean(missingAssignment);
 
   const showSuggestedMerchant =
@@ -315,14 +233,46 @@ export const TransactionRow = memo(function TransactionRow({
     });
   };
 
+  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
+    if (!onOpenTransaction) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest(
+        "button, a, input, textarea, select, [role='button'], [role='combobox'], [role='menu'], [role='menuitem'], [role='dialog'], [role='alertdialog']",
+      )
+    ) {
+      return;
+    }
+    event.currentTarget.focus({ preventScroll: true });
+    onOpenTransaction(transaction.id);
+  };
+
+  const handleRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
+    if (!onOpenTransaction || event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onOpenTransaction(transaction.id);
+    }
+  };
+
   return (
     <ManagementTableRow
       aria-busy={pendingKind ? true : undefined}
+      aria-label={
+        onOpenTransaction
+          ? `Open transaction details for ${merchantLabel || "transaction"}`
+          : undefined
+      }
       data-review-state={transaction.reviewed ? "reviewed" : "unreviewed"}
+      tabIndex={onOpenTransaction ? 0 : undefined}
+      onClick={onOpenTransaction ? handleRowClick : undefined}
+      onKeyDown={onOpenTransaction ? handleRowKeyDown : undefined}
       className={cn(
         "grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 @min-[60rem]:h-12 @min-[60rem]:items-center @min-[60rem]:gap-0 @min-[60rem]:px-0 @min-[60rem]:py-0 @min-[60rem]:[&>td]:py-1",
         !transaction.reviewed &&
           "border-l-2 border-l-warning @min-[60rem]:border-l-0 @min-[60rem]:[&>td:first-child]:border-l-2 @min-[60rem]:[&>td:first-child]:border-l-warning",
+        onOpenTransaction &&
+          "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
       )}
     >
       {/* Date */}
@@ -550,22 +500,12 @@ export const TransactionRow = memo(function TransactionRow({
         )}
       </ManagementTableCell>
 
-      {/* Notes — presence indicator with on-demand inline editing. */}
+      {/* Notes — presence indicator; editing lives in the detail drawer. */}
       <ManagementTableCell
         label="Notes"
         className="col-start-2 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
       >
-        <div
-          className="min-w-0"
-          onClick={stopRowActivation}
-          onKeyDown={stopRowActivation}
-        >
-          <TransactionNotesCell
-            transaction={transaction}
-            pendingKind={pendingKind}
-            mutations={mutations}
-          />
-        </div>
+        <TransactionNotesPresence transaction={transaction} />
       </ManagementTableCell>
 
       {/* Amount — kept after Notes so DOM order matches the desktop header
