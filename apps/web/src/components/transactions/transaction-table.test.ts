@@ -128,7 +128,10 @@ describe("transaction ledger table", () => {
     const mobileLabels = cells
       .slice(0, 5)
       .map(
-        (cell) => cell.match(/<span[^>]*lg:hidden[^>]*>([^<]+)<\/span>/)?.[1],
+        (cell) =>
+          cell.match(
+            /<span[^>]*@min-\[60rem\]:hidden[^>]*>([^<]+)<\/span>/,
+          )?.[1],
       );
     expect(mobileLabels).toEqual([
       "Date",
@@ -212,14 +215,20 @@ describe("transaction ledger table", () => {
     );
   });
 
-  it("uses the responsive table row only at lg and prioritizes mobile fields", () => {
+  it("uses the responsive table row only in wide containers and prioritizes mobile fields", () => {
     const markup = renderLedger();
 
     expect(markup).toMatch(
       /data-slot="management-table-row"[^>]*class="[^"]*\bgrid\b/,
     );
     expect(markup).toMatch(
-      /data-slot="management-table-row"[^>]*class="[^"]*lg:table-row/,
+      /data-slot="management-table-row"[^>]*class="[^"]*@min-\[60rem\]:table-row/,
+    );
+    expect(markup).not.toMatch(
+      /data-slot="management-table-row"[^>]*class="[^"]*\blg:/,
+    );
+    expect(markup).toMatch(
+      /data-slot="management-table-row"[^>]*class="[^"]*@min-\[60rem\]:h-12/,
     );
     expect(markup).toContain(
       "col-start-2 row-start-1 justify-self-end self-start",
@@ -229,6 +238,38 @@ describe("transaction ledger table", () => {
     expect(markup).toContain("col-start-2 row-start-3 justify-self-end");
     expect(markup).toContain("col-start-1 row-start-4 min-w-0");
     expect(markup).toContain("col-start-2 row-start-4 min-w-0");
+    expect(markup).toContain("@min-[60rem]:col-auto");
+    expect(markup).toContain("@min-[60rem]:min-h-7");
+    expect(markup).toContain("@min-[60rem]:h-8");
+  });
+
+  it("does not leave viewport lg layout classes on row cells or controls", () => {
+    const reviewed = renderLedger();
+    const unreviewed = renderLedger({ reviewed: false });
+    const classes = [
+      ...reviewed.matchAll(
+        /data-slot="management-table-(?:row|cell)"[^>]*class="([^"]*)"/g,
+      ),
+      ...unreviewed.matchAll(
+        /data-slot="management-table-(?:row|cell)"[^>]*class="([^"]*)"/g,
+      ),
+    ].map((match) => match[1]);
+
+    expect(classes.length).toBeGreaterThan(0);
+    for (const className of classes) {
+      expect(className).not.toMatch(/\blg:/);
+      expect(className).toContain("@min-[60rem]:");
+    }
+  });
+
+  it("keeps compact row action controls aligned with the container layout", () => {
+    const markup = renderLedger();
+
+    expect(markup).toMatch(
+      /data-slot="row-actions"[^>]*class="[^"]*@min-\[60rem\]:gap-1/,
+    );
+    expect(markup).toContain("@min-[60rem]:size-9");
+    expect(markup).toContain("lg:size-11");
   });
 
   it("does not mark mutation-pending rows as selected", () => {

@@ -186,7 +186,7 @@ function TransactionNotesCell({
         onKeyDown={handleInputKeyDown}
         placeholder="Add notes..."
         aria-label="Transaction notes"
-        className="h-9 w-full min-w-0 rounded-md border border-input bg-background/80 px-2 text-base transition-soft focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:cursor-not-allowed disabled:opacity-50 lg:h-8 lg:text-sm"
+        className="h-9 w-full min-w-0 rounded-md border border-input bg-background/80 px-2 text-base transition-soft focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:cursor-not-allowed disabled:opacity-50 @min-[60rem]:h-8 @min-[60rem]:text-sm"
         disabled={pendingKind === "notes"}
       />
     );
@@ -206,14 +206,14 @@ function TransactionNotesCell({
         setEditing(true);
       }}
       onKeyDown={stopRowActivation}
-      className="group flex min-h-11 w-full min-w-0 items-center justify-start rounded-md px-1 py-0.5 text-left text-xs text-muted-foreground transition-soft hover:bg-muted/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-7"
+      className="group flex min-h-11 w-full min-w-0 items-center justify-start rounded-md px-1 py-0.5 text-left text-xs text-muted-foreground transition-soft hover:bg-muted/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 @min-[60rem]:min-h-7"
     >
       {hasNote ? (
         <span className="min-w-0 truncate">{savedNote}</span>
       ) : (
         <>
-          <span className="min-w-0 truncate lg:hidden">Add note</span>
-          <span aria-hidden="true" className="hidden lg:inline">
+          <span className="min-w-0 truncate @min-[60rem]:hidden">Add note</span>
+          <span aria-hidden="true" className="hidden @min-[60rem]:inline">
             —
           </span>
         </>
@@ -320,15 +320,15 @@ export const TransactionRow = memo(function TransactionRow({
       aria-busy={pendingKind ? true : undefined}
       data-review-state={transaction.reviewed ? "reviewed" : "unreviewed"}
       className={cn(
-        "grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 lg:h-12 lg:items-center lg:gap-0 lg:px-0 lg:py-0 lg:[&>td]:py-1",
+        "grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 @min-[60rem]:h-12 @min-[60rem]:items-center @min-[60rem]:gap-0 @min-[60rem]:px-0 @min-[60rem]:py-0 @min-[60rem]:[&>td]:py-1",
         !transaction.reviewed &&
-          "border-l-2 border-l-warning lg:border-l-0 lg:[&>td:first-child]:border-l-2 lg:[&>td:first-child]:border-l-warning",
+          "border-l-2 border-l-warning @min-[60rem]:border-l-0 @min-[60rem]:[&>td:first-child]:border-l-2 @min-[60rem]:[&>td:first-child]:border-l-warning",
       )}
     >
       {/* Date */}
       <ManagementTableCell
         label="Date"
-        className="col-start-1 row-start-1 self-start lg:col-auto lg:row-auto lg:self-auto"
+        className="col-start-1 row-start-1 self-start @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
       >
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
           <Tooltip>
@@ -359,7 +359,7 @@ export const TransactionRow = memo(function TransactionRow({
           raw description as the fallback when no merchant is assigned. */}
       <ManagementTableCell
         label="Merchant"
-        className="col-span-2 col-start-1 row-start-2 lg:col-span-1 lg:col-start-auto lg:row-auto"
+        className="col-span-2 col-start-1 row-start-2 @min-[60rem]:col-span-1 @min-[60rem]:col-start-auto @min-[60rem]:row-auto"
       >
         <div className="flex min-w-0 flex-col gap-0.5">
           {transaction.reviewed ? (
@@ -419,7 +419,7 @@ export const TransactionRow = memo(function TransactionRow({
                   })
                 }
                 placeholder="Select merchant..."
-                className="h-auto min-h-10 w-full gap-1 px-2 py-0.5 text-sm lg:min-h-7"
+                className="h-auto min-h-10 w-full gap-1 px-2 py-0.5 text-sm @min-[60rem]:min-h-7"
                 allowClear
                 allowCreate
                 allowEdit
@@ -478,7 +478,7 @@ export const TransactionRow = memo(function TransactionRow({
       {/* Category — keeps the parent context above the child name. */}
       <ManagementTableCell
         label="Category"
-        className="col-start-1 row-start-4 min-w-0 lg:col-auto lg:row-auto"
+        className="col-start-1 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
       >
         {transaction.reviewed ? (
           transaction.category ? (
@@ -531,7 +531,7 @@ export const TransactionRow = memo(function TransactionRow({
                 })
               }
               placeholder="Select category..."
-              className="h-auto min-h-10 w-full gap-1 px-2 py-0.5 text-sm lg:min-h-7"
+              className="h-auto min-h-10 w-full gap-1 px-2 py-0.5 text-sm @min-[60rem]:min-h-7"
               allowClear
               allowCreate
               allowEdit
@@ -553,7 +553,7 @@ export const TransactionRow = memo(function TransactionRow({
       {/* Notes — presence indicator with on-demand inline editing. */}
       <ManagementTableCell
         label="Notes"
-        className="col-start-2 row-start-4 min-w-0 lg:col-auto lg:row-auto"
+        className="col-start-2 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
       >
         <div
           className="min-w-0"
@@ -573,7 +573,7 @@ export const TransactionRow = memo(function TransactionRow({
       <ManagementTableCell
         label="Amount"
         align="right"
-        className="col-start-2 row-start-1 justify-self-end self-start lg:col-auto lg:row-auto lg:self-auto"
+        className="col-start-2 row-start-1 justify-self-end self-start @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
       >
         <div className="flex min-w-0 max-w-full justify-end overflow-hidden">
           <CurrencyAmount
@@ -584,7 +584,7 @@ export const TransactionRow = memo(function TransactionRow({
       </ManagementTableCell>
 
       {/* Status — the only amber state on the row. */}
-      <ManagementTableCell className="col-start-1 row-start-3 self-center lg:col-auto lg:row-auto lg:self-auto">
+      <ManagementTableCell className="col-start-1 row-start-3 self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto">
         <div
           className="min-w-0"
           onClick={stopRowActivation}
@@ -603,7 +603,7 @@ export const TransactionRow = memo(function TransactionRow({
             disabled={isReviewDisabled || pendingKind === "review"}
             onClick={() => mutations.toggleReviewed({ id: transaction.id })}
             className={cn(
-              "h-11 max-w-full justify-start gap-1 px-1 text-xs font-medium lg:h-8 lg:gap-1.5 lg:px-1.5",
+              "h-11 max-w-full justify-start gap-1 px-1 text-xs font-medium @min-[60rem]:h-8 @min-[60rem]:gap-1.5 @min-[60rem]:px-1.5",
               transaction.reviewed
                 ? "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                 : "text-warning hover:bg-warning/10 hover:text-warning",
@@ -625,16 +625,17 @@ export const TransactionRow = memo(function TransactionRow({
       </ManagementTableCell>
 
       {/* Actions */}
-      <ManagementTableCell className="col-start-2 row-start-3 justify-self-end self-center lg:col-auto lg:row-auto lg:self-auto">
+      <ManagementTableCell className="col-start-2 row-start-3 justify-self-end self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto">
         <div
           className="flex justify-end"
           onClick={stopRowActivation}
           onKeyDown={stopRowActivation}
         >
-          <RowActions>
+          <RowActions className="lg:gap-0.5 @min-[60rem]:gap-1">
             <RowActionMenu
               label="More actions"
               icon={<MoreHorizontal className="size-4" />}
+              triggerClassName="lg:size-11 @min-[60rem]:size-9"
               groups={[
                 ...(!transaction.reviewed
                   ? [
@@ -669,7 +670,11 @@ export const TransactionRow = memo(function TransactionRow({
 
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <RowActionButton label="Delete transaction" tone="destructive">
+                <RowActionButton
+                  label="Delete transaction"
+                  tone="destructive"
+                  className="lg:size-11 @min-[60rem]:size-9"
+                >
                   <Trash className="size-4" />
                 </RowActionButton>
               </AlertDialogTrigger>
