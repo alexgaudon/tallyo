@@ -229,6 +229,67 @@ export const transactionRelations = relations(transaction, ({ one }) => ({
 }));
 
 /**
+ * A recurring-transaction rule. Pure forecasting metadata: nothing ever writes
+ * transactions from a rule — the dashboard derives upcoming occurrences from
+ * these rows, and the real ledger stays owned by the user's imports and manual
+ * entries.
+ */
+export const recurringRule = pgTable(
+  "recurring_rules",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn((): string => crypto.randomUUID()),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    // Signed integer cents, matching the transaction convention: negative is
+    // an expense, positive is income.
+    amount: integer("amount").notNull(),
+    merchantId: text("merchant_id").references(() => merchant.id, {
+      onDelete: "set null",
+    }),
+    categoryId: text("category_id").references(() => category.id, {
+      onDelete: "set null",
+    }),
+    // Cadence: anchor + N steps of `unit`. `interval` > 1 covers bi-weekly
+    // (weekly/2), quarterly (monthly/3), etc.
+    unit: text("unit", { enum: ["weekly", "monthly", "yearly"] }).notNull(),
+    interval: integer("interval").notNull().default(1),
+    // Any known occurrence date; future occurrences are derived from it.
+    anchorDate: date("anchor_date").notNull(),
+    // Monthly rules only: overrides the day-of-month derived from the anchor.
+    // Values beyond a month's length clamp to its last day (31 → Feb 28).
+    dayOfMonth: integer("day_of_month"),
+    // Variable bills (utilities): the UI renders "≈" and projections stay honest.
+    isAmountEstimated: boolean("is_amount_estimated").notNull().default(false),
+    // Paused rules are hidden from forecasts without deleting history.
+    isActive: boolean("is_active").notNull().default(true),
+    // Inclusive last occurrence date; null runs forever.
+    endDate: date("end_date"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("recurring_rule_user_id_active_idx").on(table.userId, table.isActive),
+  ],
+);
+
+export const recurringRuleRelations = relations(recurringRule, ({ one }) => ({
+  user: one(user, {
+    fields: [recurringRule.userId],
+    references: [user.id],
+  }),
+  merchant: one(merchant, {
+    fields: [recurringRule.merchantId],
+    references: [merchant.id],
+  }),
+  category: one(category, {
+    fields: [recurringRule.categoryId],
+    references: [category.id],
+  }),
+}));
+
+/**
  * Durable queue for asynchronous AI category suggestions. One job per
  * transaction; claimed with `FOR UPDATE SKIP LOCKED` by the in-process worker.
  */

@@ -22,7 +22,8 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { category, merchant, transaction } from "@/db/schema";
+import { category, merchant, recurringRule, transaction } from "@/db/schema";
+import { computeCommittedRecurring } from "@/lib/recurring";
 import {
   buildTransactionWhere,
   effectiveSideExpression,
@@ -100,6 +101,14 @@ export interface MonthProjection {
   daysElapsed: number;
   /** Total days in the month. */
   daysInMonth: number;
+  /**
+   * Known recurring expenses still due this month, in cents. Present only when
+   * the user has active recurring rules; `projectedExpense` already includes
+   * it, so the UI can break the forecast down as "pace + committed".
+   */
+  committedRemaining?: number;
+  /** How many recurring occurrences make up `committedRemaining`. */
+  committedCount?: number;
 }
 
 /**
@@ -364,11 +373,43 @@ async function computeStats(
 
   // The pace forecast only exists for the current month-to-date range; every
   // other shape (custom range, past month, open-ended) yields null.
-  const monthProjection = computeMonthProjection(
+  let monthProjection = computeMonthProjection(
     dateRange,
     avgDailyExpense,
     avgExpenseAmountPerMonth,
   );
+
+  // When the pace forecast is live, known recurring rules sharpen it: bills
+  // still due this month are committed spend on top of the extrapolated pace.
+  // One indexed query, only for the current-month canvas shape.
+  if (monthProjection) {
+    const activeRules = await db
+      .select({
+        unit: recurringRule.unit,
+        interval: recurringRule.interval,
+        anchorDate: recurringRule.anchorDate,
+        dayOfMonth: recurringRule.dayOfMonth,
+        endDate: recurringRule.endDate,
+        amount: recurringRule.amount,
+        isActive: recurringRule.isActive,
+        merchantId: recurringRule.merchantId,
+      })
+      .from(recurringRule)
+      .where(
+        and(eq(recurringRule.userId, userId), eq(recurringRule.isActive, true)),
+      );
+
+    const { committedRemaining, occurrenceCount } =
+      computeCommittedRecurring(activeRules);
+    if (committedRemaining > 0) {
+      monthProjection = {
+        ...monthProjection,
+        projectedExpense: monthProjection.projectedExpense + committedRemaining,
+        committedRemaining,
+        committedCount: occurrenceCount,
+      };
+    }
+  }
 
   return {
     stats: {

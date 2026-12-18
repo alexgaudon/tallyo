@@ -67,6 +67,20 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             <span>Create transaction</span>
           </CommandItem>
           <CommandItem
+            value="create new recurring rule"
+            onSelect={() =>
+              run(() =>
+                navigate({
+                  to: "/recurring",
+                  search: { newRule: "open" },
+                }),
+              )
+            }
+          >
+            <Plus />
+            <span>Create recurring rule</span>
+          </CommandItem>
+          <CommandItem
             value="toggle theme appearance dark light"
             onSelect={() =>
               run(() => setTheme(theme === "dark" ? "light" : "dark"))

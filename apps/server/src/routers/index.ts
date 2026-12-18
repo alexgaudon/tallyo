@@ -6,6 +6,7 @@ import { categoriesRouter } from "./categories";
 import { dashboardRouter } from "./dashboard";
 import { merchantsRouter } from "./merchants";
 import { metaRouter } from "./meta";
+import { recurringRouter } from "./recurring";
 import { settingsRouter } from "./settings";
 import { transactionsRouter } from "./transactions";
 
@@ -57,6 +58,14 @@ export type DashboardSpendCalendar = InferRouterOutputs<
   typeof dashboardRouter
 >["getSpendCalendar"];
 
+export type RecurringRules = InferRouterOutputs<
+  typeof recurringRouter
+>["list"]["rules"];
+
+export type UpcomingRecurringItem = InferRouterOutputs<
+  typeof recurringRouter
+>["upcoming"]["items"][number];
+
 export const appRouter = {
   healthCheck: publicProcedure.handler(async () => {
     try {
@@ -76,6 +85,7 @@ export const appRouter = {
   categories: categoriesRouter,
   merchants: merchantsRouter,
   transactions: transactionsRouter,
+  recurring: recurringRouter,
   settings: settingsRouter,
   meta: metaRouter,
   dashboard: dashboardRouter,

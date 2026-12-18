@@ -3,12 +3,14 @@ import {
   BlocksIcon,
   CreditCardIcon,
   FolderTreeIcon,
+  RepeatIcon,
   Settings,
 } from "lucide-react";
 
 export const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: BlocksIcon },
   { to: "/transactions", label: "Transactions", icon: CreditCardIcon },
+  { to: "/recurring", label: "Recurring", icon: RepeatIcon },
   { to: "/taxonomy", label: "Taxonomy", icon: FolderTreeIcon },
   { to: "/reports", label: "Reports", icon: BarChart3Icon },
 ] as const;
@@ -28,6 +30,7 @@ export function isNavActive(pathname: string, to: string) {
   return (
     pathname === to ||
     (to === "/transactions" && pathname.startsWith("/transactions")) ||
+    (to === "/recurring" && pathname.startsWith("/recurring")) ||
     (to === "/taxonomy" &&
       (pathname.startsWith("/taxonomy") ||
         pathname.startsWith("/merchants") ||

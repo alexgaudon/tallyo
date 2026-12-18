@@ -37,6 +37,11 @@ const EXPECTED_TOOLS = [
   "merge_merchants",
   "apply_merchant",
   "apply_all_merchants",
+  "list_recurring_rules",
+  "get_upcoming_recurring",
+  "create_recurring_rule",
+  "update_recurring_rule",
+  "delete_recurring_rule",
 ];
 
 function createStubClient() {
@@ -76,6 +81,13 @@ function createStubClient() {
       getCategoryData: vi.fn(async () => []),
       getMerchantStats: vi.fn(async () => []),
       getPeriodComparison: vi.fn(async () => ({ hasPrevious: false })),
+    },
+    recurring: {
+      list: vi.fn(async () => ({ rules: [] })),
+      create: vi.fn(async () => ({ rule: {} })),
+      update: vi.fn(async () => ({ rule: {} })),
+      delete: vi.fn(async () => ({ success: true })),
+      upcoming: vi.fn(async () => ({ range: { from: "", to: "" }, items: [] })),
     },
   } as unknown as TallyoClient;
 }
@@ -124,6 +136,45 @@ describe("tallyo MCP server", () => {
 
     const deletion = tools.find((tool) => tool.name === "delete_transaction");
     expect(deletion?.annotations?.destructiveHint).toBe(true);
+
+    const ruleDeletion = tools.find(
+      (tool) => tool.name === "delete_recurring_rule",
+    );
+    expect(ruleDeletion?.annotations?.destructiveHint).toBe(true);
+    expect(ruleDeletion?.annotations?.readOnlyHint).toBe(false);
+  });
+
+  it("applies recurring tool defaults before calling the router client", async () => {
+    const { client, stub } = await connectTestPair();
+
+    await client.callTool({ name: "get_upcoming_recurring", arguments: {} });
+    expect(stub.recurring.upcoming).toHaveBeenCalledWith({ days: 14 });
+
+    await client.callTool({
+      name: "create_recurring_rule",
+      arguments: {
+        name: "Rent",
+        amount: -140000,
+        unit: "monthly",
+        interval: 1,
+        anchorDate: "2026-11-01",
+      },
+    });
+
+    expect(stub.recurring.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Rent",
+        amount: -140000,
+        unit: "monthly",
+        interval: 1,
+        anchorDate: "2026-11-01",
+        merchantId: null,
+        categoryId: null,
+        isAmountEstimated: false,
+        isActive: true,
+        endDate: null,
+      }),
+    );
   });
 
   it("applies schema defaults before calling the router client", async () => {

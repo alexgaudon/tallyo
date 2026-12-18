@@ -71,6 +71,13 @@
       "when": 1794868074788,
       "tag": "0009_fearless_tigra",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797568351717,
+      "tag": "0010_quick_famine",
+      "breakpoints": true
     }
   ]
 }
