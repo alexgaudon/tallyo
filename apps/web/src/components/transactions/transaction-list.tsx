@@ -66,7 +66,7 @@ export function TransactionList({
   const { data: merchantsData } = useQuery(
     orpc.merchants.getUserMerchants.queryOptions(),
   );
-  const merchants = merchantsData ?? [];
+  const merchants = useMemo(() => merchantsData ?? [], [merchantsData]);
 
   const suggestedMerchantByTransactionId = useMemo(() => {
     const map = new Map<string, MerchantWithKeywordsAndCategory>();
@@ -125,7 +125,7 @@ export function TransactionList({
         <ManagementTableHead>
           <tr>
             <ManagementTableHeaderCell
-              className="w-[8rem]"
+              className="w-[6.5rem]"
               sortDirection={
                 sortable ? (sort === "date" ? "descending" : "none") : undefined
               }
@@ -135,13 +135,15 @@ export function TransactionList({
               Date
             </ManagementTableHeaderCell>
             <ManagementTableHeaderCell>Merchant</ManagementTableHeaderCell>
-            <ManagementTableHeaderCell>Category</ManagementTableHeaderCell>
-            <ManagementTableHeaderCell className="w-[8rem]">
+            <ManagementTableHeaderCell className="w-[9rem]">
+              Category
+            </ManagementTableHeaderCell>
+            <ManagementTableHeaderCell className="w-[7.5rem]">
               Notes
             </ManagementTableHeaderCell>
             <ManagementTableHeaderCell
               align="right"
-              className="w-[7.5rem]"
+              className="w-[9.5rem]"
               sortDirection={
                 sortable
                   ? sort === "amount"
@@ -154,7 +156,10 @@ export function TransactionList({
             >
               Amount
             </ManagementTableHeaderCell>
-            <ManagementTableHeaderCell align="right" className="w-[7.5rem]">
+            <ManagementTableHeaderCell className="w-[9rem]">
+              Status
+            </ManagementTableHeaderCell>
+            <ManagementTableHeaderCell align="right" className="w-[6.5rem]">
               Actions
             </ManagementTableHeaderCell>
           </tr>

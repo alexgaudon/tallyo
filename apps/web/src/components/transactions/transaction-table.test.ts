@@ -9,6 +9,11 @@ vi.mock("@/utils/orpc", () => ({
         queryOptions: () => ({ queryKey: ["merchants"] }),
       },
     },
+    categories: {
+      getUserCategories: {
+        queryOptions: () => ({ queryKey: ["categories"] }),
+      },
+    },
   },
 }));
 
@@ -26,7 +31,7 @@ vi.mock("@/lib/auth-client", () => ({
 
 import { TransactionList } from "@/components/transactions/transaction-list";
 
-function sampleTransaction() {
+function sampleTransaction(overrides: Record<string, unknown> = {}) {
   return {
     id: "tx-1",
     amount: -1840,
@@ -38,6 +43,7 @@ function sampleTransaction() {
     externalId: null,
     merchant: { id: "merchant-1", name: "Blue Bottle Coffee" },
     category: { id: "category-1", name: "Food", parentCategory: null },
+    ...overrides,
   };
 }
 
@@ -54,10 +60,13 @@ function sampleMutations(pending: Record<string, string> = {}) {
   };
 }
 
-function renderLedger(pending: Record<string, string> = {}) {
+function renderLedger(
+  overrides: Record<string, unknown> = {},
+  pending: Record<string, string> = {},
+) {
   return renderToStaticMarkup(
     createElement(TransactionList, {
-      transactions: [sampleTransaction() as never],
+      transactions: [sampleTransaction(overrides) as never],
       hasActiveFilters: false,
       reviewOnly: false,
       mutations: sampleMutations(pending) as never,
@@ -70,6 +79,12 @@ function renderLedger(pending: Record<string, string> = {}) {
       onCreateCategory: () => {},
     }),
   );
+}
+
+function getCells(markup: string) {
+  return [
+    ...markup.matchAll(/data-slot="management-table-cell"[^>]*>(.*?)<\/td>/g),
+  ].map((match) => match[1]);
 }
 
 function stripTags(html: string) {
@@ -87,9 +102,7 @@ describe("transaction ledger table", () => {
         /data-slot="management-table-header-cell"[^>]*>(.*?)<\/th>/g,
       ),
     ].map((match) => stripTags(match[1]));
-    const cells = [
-      ...markup.matchAll(/data-slot="management-table-cell"[^>]*>(.*?)<\/td>/g),
-    ].map((match) => match[1]);
+    const cells = getCells(markup);
 
     expect(headers).toEqual([
       "Date",
@@ -97,16 +110,20 @@ describe("transaction ledger table", () => {
       "Category",
       "Notes",
       "Amount",
+      "Status",
       "Actions",
     ]);
-    expect(cells).toHaveLength(6);
+    expect(cells).toHaveLength(7);
     expect(stripTags(cells[0])).toContain("Mar 4, 2026");
     expect(stripTags(cells[1])).toContain("Blue Bottle Coffee");
+    expect(stripTags(cells[1])).toContain("BLUE BOTTLE COFFEE SF");
     expect(stripTags(cells[2])).toContain("Food");
-    expect(cells[3]).toContain("Team coffee");
-    expect(cells[4]).toContain("18.40");
-    expect(cells[5]).toContain("Mark as unreviewed");
-    expect(cells[5]).toContain("Delete transaction");
+    expect(stripTags(cells[3])).toContain("Team coffee");
+    expect(stripTags(cells[4])).toContain("18.40");
+    expect(cells[5]).toContain("Reviewed");
+    expect(cells[5]).toContain('aria-label="Mark as unreviewed"');
+    expect(cells[6]).toContain('aria-label="More actions"');
+    expect(cells[6]).toContain('aria-label="Delete transaction"');
 
     const mobileLabels = cells
       .slice(0, 5)
@@ -122,7 +139,80 @@ describe("transaction ledger table", () => {
     ]);
   });
 
-  it("uses the responsive table row only at lg and keeps mobile placement", () => {
+  it("shows the normalized merchant first and the statement detail second", () => {
+    const markup = renderLedger();
+    const merchantCell = getCells(markup)[1];
+    const text = stripTags(merchantCell);
+
+    expect(text.indexOf("Blue Bottle Coffee")).toBeLessThan(
+      text.indexOf("BLUE BOTTLE COFFEE SF"),
+    );
+    expect(merchantCell).toContain('title="Blue Bottle Coffee"');
+    expect(merchantCell).toContain('title="BLUE BOTTLE COFFEE SF"');
+    expect(merchantCell).toContain("truncate");
+  });
+
+  it("falls back to the description when no merchant is assigned", () => {
+    const markup = renderLedger({ merchant: null });
+    const merchantCell = getCells(markup)[1];
+
+    expect(stripTags(merchantCell)).toBe("Merchant BLUE BOTTLE COFFEE SF");
+    expect(merchantCell).toContain("truncate");
+  });
+
+  it("keeps parent category context above the child category", () => {
+    const markup = renderLedger({
+      category: {
+        id: "category-1",
+        name: "Coffee",
+        parentCategory: { id: "category-0", name: "Food & Dining" },
+      },
+    });
+    const categoryCell = getCells(markup)[2];
+    const text = stripTags(categoryCell);
+
+    expect(text.indexOf("Food & Dining")).toBeLessThan(text.indexOf("Coffee"));
+    expect(categoryCell).toContain('title="Food &amp; Dining → Coffee"');
+  });
+
+  it("uses a notes presence indicator instead of a permanent input", () => {
+    const withNote = renderLedger();
+    const withNoteCell = getCells(withNote)[3];
+
+    expect(withNoteCell).not.toContain("<input");
+    expect(withNoteCell).toContain('aria-label="Edit note: Team coffee"');
+    expect(withNoteCell).toContain("Team coffee");
+
+    const blank = renderLedger({ notes: null });
+    const blankCell = getCells(blank)[3];
+
+    expect(blankCell).not.toContain("<input");
+    expect(blankCell).toContain('aria-label="Add note"');
+    expect(blankCell).toContain("Add note");
+  });
+
+  it("keeps ordinary amounts neutral and reserves amber for review", () => {
+    const reviewed = renderLedger();
+    expect(reviewed).toContain('data-review-state="reviewed"');
+    expect(reviewed).not.toContain("text-warning");
+    expect(reviewed).not.toContain("bg-warning");
+    expect(getCells(reviewed)[4]).not.toMatch(
+      /text-\[var\(--(?:income|expense)\)\]/,
+    );
+    expect(getCells(reviewed)[4]).toContain("text-foreground");
+
+    const unreviewed = renderLedger({ reviewed: false });
+    expect(unreviewed).toContain('data-review-state="unreviewed"');
+    expect(unreviewed).toContain("border-l-warning");
+    expect(getCells(unreviewed)[5]).toContain("Needs review");
+    expect(getCells(unreviewed)[5]).toContain("text-warning");
+    expect(getCells(unreviewed)[5]).toContain('aria-label="Mark as reviewed"');
+    expect(getCells(unreviewed)[4]).not.toMatch(
+      /text-\[var\(--(?:income|expense)\)\]/,
+    );
+  });
+
+  it("uses the responsive table row only at lg and prioritizes mobile fields", () => {
     const markup = renderLedger();
 
     expect(markup).toMatch(
@@ -131,13 +221,18 @@ describe("transaction ledger table", () => {
     expect(markup).toMatch(
       /data-slot="management-table-row"[^>]*class="[^"]*lg:table-row/,
     );
-    expect(markup).toMatch(
-      /class="[^"]*col-start-2 row-start-1 lg:col-auto lg:row-auto/,
+    expect(markup).toContain(
+      "col-start-2 row-start-1 justify-self-end self-start",
     );
+    expect(markup).toContain("col-span-2 col-start-1 row-start-2");
+    expect(markup).toContain("col-start-1 row-start-3 self-center");
+    expect(markup).toContain("col-start-2 row-start-3 justify-self-end");
+    expect(markup).toContain("col-start-1 row-start-4 min-w-0");
+    expect(markup).toContain("col-start-2 row-start-4 min-w-0");
   });
 
   it("does not mark mutation-pending rows as selected", () => {
-    const markup = renderLedger({ notes: "tx-1" });
+    const markup = renderLedger({}, { notes: "tx-1" });
 
     expect(markup).toContain('aria-busy="true"');
     expect(markup).not.toContain('data-selected="true"');
