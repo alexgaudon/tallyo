@@ -100,7 +100,11 @@ export function AppShell() {
           surface there composites above other fixed layers (toasts render
           blurred behind it and lose their taps). The outer fixed element
           carries no background; the glass lives on an inner absolutely
-          positioned element, matching the TopNav pattern. */}
+          positioned element, matching the TopNav pattern. The safe-area
+          padding stays for Safari tabs and installs made while
+          black-translucent was set; fresh iOS installs (no status-bar tag,
+          see index.html) are inset below the status bar, so the inset
+          resolves to 0 there. */}
       <header className="fixed inset-x-0 top-0 z-40 lg:hidden">
         <div className="glass absolute inset-x-0 top-0 pt-[env(safe-area-inset-top)]">
           <div className="flex h-14 items-center justify-between gap-2 px-3">
