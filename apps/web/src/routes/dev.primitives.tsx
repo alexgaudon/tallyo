@@ -288,7 +288,7 @@ function GlassContext({
       </p>
       <div
         className={cn(
-          "bg-background bg-ambient space-y-4 rounded-2xl p-4",
+          "bg-background space-y-4 rounded-2xl p-4",
           dark && "dark text-foreground",
         )}
       >

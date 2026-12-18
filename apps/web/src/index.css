@@ -226,20 +226,6 @@ body {
   --glass-border: rgba(28, 25, 23, 0.08);
   --glass-highlight: rgba(255, 255, 255, 0.9);
 
-  /* Ambient mesh painted on the page background; content floats above it and
-     translucent surfaces pick it up through their backdrop blur. */
-  --ambient-image:
-    radial-gradient(
-      60rem 42rem at 8% -12%,
-      rgba(234, 88, 12, 0.1),
-      transparent 60%
-    ),
-    radial-gradient(
-      64rem 48rem at 50% 118%,
-      rgba(251, 146, 60, 0.08),
-      transparent 62%
-    );
-
   /* ==========================================
      FINANCE COLORS - Warm & Friendly
      ========================================== */
@@ -342,12 +328,6 @@ body {
   --glass-strong: rgba(30, 29, 34, 0.78);
   --glass-border: rgba(255, 255, 255, 0.1);
   --glass-highlight: rgba(255, 255, 255, 0.07);
-
-  --ambient-image: radial-gradient(
-    62rem 44rem at 6% -14%,
-    rgba(251, 146, 60, 0.16),
-    transparent 58%
-  );
 
   /* ==========================================
      FINANCE COLORS - Dark Mode
@@ -509,13 +489,6 @@ body {
     inset 0 1px 0 var(--glass-highlight);
 }
 
-/* Ambient page mesh. Applied to the body and available to any route/frame. */
-@utility bg-ambient {
-  background-image: var(--ambient-image);
-  background-attachment: fixed;
-  background-repeat: no-repeat;
-}
-
 /* ==========================================
    SONNER TOAST CLEARANCE
    Top-positioned toasts anchor below the fixed top chrome instead of the
@@ -664,9 +637,6 @@ body {
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    background-image: var(--ambient-image);
-    background-attachment: fixed;
-    background-repeat: no-repeat;
     font-feature-settings:
       "rlig" 1,
       "calt" 1;
