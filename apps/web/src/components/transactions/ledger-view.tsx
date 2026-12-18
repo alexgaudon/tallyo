@@ -90,7 +90,11 @@ export function LedgerView({
   return (
     <div className={cn(dense ? "space-y-4" : "space-y-6", className)}>
       <Panel dense>
-        <ViewControls view={view} onViewChange={onViewChange} />
+        <ViewControls
+          view={view}
+          onViewChange={onViewChange}
+          resultCount={data ? pagination.total : undefined}
+        />
       </Panel>
 
       {reviewing && transactions.length > 0 ? (
@@ -193,18 +197,5 @@ export function LedgerView({
         queryKey={viewKey}
       />
     </div>
-  );
-}
-
-function activeFilterCount(view: ViewSearch): number {
-  return (
-    (view.categories?.length ?? 0) +
-    (view.merchants?.length ?? 0) +
-    (view.q ? 1 : 0) +
-    (view.review !== "all" ? 1 : 0) +
-    (view.side !== "all" ? 1 : 0) +
-    (view.noMerchant ? 1 : 0) +
-    (view.min !== undefined ? 1 : 0) +
-    (view.max !== undefined ? 1 : 0)
   );
 }

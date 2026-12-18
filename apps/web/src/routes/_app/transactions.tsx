@@ -68,7 +68,7 @@ function RouteComponent() {
   const handleViewChange = (next: ViewSearch) => {
     navigate({
       to: "/transactions",
-      search: (prev) => ({ ...prev, ...next }),
+      search: (prev) => ({ ...next, create: prev.create }),
     });
   };
 
