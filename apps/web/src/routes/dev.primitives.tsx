@@ -1,5 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BarChart3, Inbox } from "lucide-react";
+import {
+  ArrowUpDown,
+  BarChart3,
+  Check,
+  Inbox,
+  MoreHorizontal,
+  Store,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
@@ -13,12 +20,32 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FilterChip } from "@/components/ui/filter-chip";
+import {
+  ManagementTable,
+  ManagementTableBody,
+  ManagementTableCell,
+  ManagementTableFrame,
+  ManagementTableHead,
+  ManagementTableHeaderCell,
+  ManagementTableRow,
+  ManagementTableState,
+} from "@/components/ui/management-table";
+import {
+  ManagementToolbar,
+  ManagementToolbarSearch,
+} from "@/components/ui/management-toolbar";
 import { Panel } from "@/components/ui/panel";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  RowActionButton,
+  RowActionMenu,
+  RowActions,
+} from "@/components/ui/row-actions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/dev/primitives")({
@@ -41,9 +68,46 @@ const LEGEND_ITEMS = [
   { label: "Dining", color: "var(--chart-4)" },
 ];
 
+const SAMPLE_RECORDS = [
+  {
+    id: "record-1",
+    date: "Mar 4, 2026",
+    detail: "BLUE BOTTLE COFFEE SF",
+    merchant: "Blue Bottle Coffee",
+    category: "Food & Dining",
+    notes: "Team coffee",
+    amount: "-$18.40",
+    selected: true,
+    needsReview: true,
+  },
+  {
+    id: "record-2",
+    date: "Mar 2, 2026",
+    detail: "ACME PAYROLL DIRECT DEP",
+    merchant: "Acme Corp",
+    category: "Salary",
+    notes: "",
+    amount: "+$4,250.00",
+    selected: false,
+    needsReview: false,
+  },
+  {
+    id: "record-3",
+    date: "Feb 28, 2026",
+    detail: "CITY ELECTRIC AUTOPAY",
+    merchant: "City Electric",
+    category: "Utilities",
+    notes: "February bill",
+    amount: "-$86.12",
+    selected: false,
+    needsReview: false,
+  },
+];
+
 function PrimitivesDevRoute() {
   const [showIncome, setShowIncome] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [sampleSort, setSampleSort] = useState<"date" | "amount">("date");
 
   if (!import.meta.env.DEV) {
     return (
@@ -266,6 +330,200 @@ function PrimitivesDevRoute() {
           <GlassContext label="Dark context (forced)" dark>
             <GlassShowcase />
           </GlassContext>
+        </div>
+      </section>
+
+      <section className="space-y-6">
+        <SectionHeading
+          index="04"
+          title="Management table"
+          description="Responsive management frame: compact toolbar and filter chips, semantic desktop table with sticky sortable headers, labeled mobile records, shared row actions, and loading/empty states."
+        />
+        <ManagementTableFrame
+          toolbar={
+            <ManagementToolbar
+              search={
+                <ManagementToolbarSearch
+                  placeholder="Search records..."
+                  aria-label="Search sample records"
+                />
+              }
+              filters={
+                <>
+                  <FilterChip
+                    label={
+                      <>
+                        <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                        No merchant
+                      </>
+                    }
+                    selected
+                    onClick={() => {}}
+                  />
+                  <FilterChip
+                    label="Reviewed"
+                    removeLabel="Remove Reviewed filter"
+                    onRemove={() => {}}
+                  />
+                </>
+              }
+              sort={
+                <Button size="sm" variant="outline" className="h-9">
+                  <ArrowUpDown className="h-3.5 w-3.5" />
+                  {sampleSort === "date" ? "Newest first" : "Largest first"}
+                </Button>
+              }
+              count="3 of 24"
+              actions={
+                <Button size="sm" className="h-9">
+                  Add
+                </Button>
+              }
+              selectedCount={1}
+              bulk={
+                <Button size="sm" variant="outline" className="h-8">
+                  Mark reviewed
+                </Button>
+              }
+            />
+          }
+        >
+          <ManagementTable>
+            <ManagementTableHead>
+              <tr>
+                <ManagementTableHeaderCell
+                  className="w-[8rem]"
+                  sortDirection={sampleSort === "date" ? "descending" : "none"}
+                  onSort={() => setSampleSort("date")}
+                  sortLabel="Sort by date, newest first"
+                >
+                  Date
+                </ManagementTableHeaderCell>
+                <ManagementTableHeaderCell>Merchant</ManagementTableHeaderCell>
+                <ManagementTableHeaderCell>Category</ManagementTableHeaderCell>
+                <ManagementTableHeaderCell className="w-[9rem]">
+                  Notes
+                </ManagementTableHeaderCell>
+                <ManagementTableHeaderCell
+                  align="right"
+                  className="w-[7.5rem]"
+                  sortDirection={
+                    sampleSort === "amount" ? "descending" : "none"
+                  }
+                  onSort={() => setSampleSort("amount")}
+                  sortLabel="Sort by amount, largest first"
+                >
+                  Amount
+                </ManagementTableHeaderCell>
+                <ManagementTableHeaderCell align="right" className="w-[7.5rem]">
+                  Actions
+                </ManagementTableHeaderCell>
+              </tr>
+            </ManagementTableHead>
+            <ManagementTableBody>
+              {SAMPLE_RECORDS.map((record) => (
+                <ManagementTableRow
+                  key={record.id}
+                  selected={record.selected}
+                  accent={record.needsReview}
+                  className="grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 lg:h-13 lg:items-center lg:gap-0 lg:px-0 lg:py-0 lg:[&>td]:py-1.5"
+                >
+                  <ManagementTableCell
+                    label="Date"
+                    className="col-start-1 row-start-1 self-center text-xs text-muted-foreground lg:col-auto lg:row-auto lg:self-auto"
+                  >
+                    {record.date}
+                  </ManagementTableCell>
+                  <ManagementTableCell
+                    label="Amount"
+                    align="right"
+                    className="col-start-2 row-start-1 lg:col-auto lg:row-auto"
+                  >
+                    <span className="font-mono text-sm font-semibold tabular-nums">
+                      {record.amount}
+                    </span>
+                  </ManagementTableCell>
+                  <ManagementTableCell
+                    label="Merchant"
+                    className="col-span-2 lg:col-span-1"
+                  >
+                    <div
+                      className="truncate text-xs text-muted-foreground"
+                      title={record.detail}
+                    >
+                      {record.detail}
+                    </div>
+                    <div className="truncate text-sm font-medium">
+                      {record.merchant}
+                    </div>
+                  </ManagementTableCell>
+                  <ManagementTableCell
+                    label="Category"
+                    className="col-span-2 lg:col-span-1"
+                  >
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {record.category}
+                    </span>
+                  </ManagementTableCell>
+                  <ManagementTableCell
+                    label="Notes"
+                    className="col-span-2 lg:col-span-1"
+                  >
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {record.notes || "—"}
+                    </span>
+                  </ManagementTableCell>
+                  <ManagementTableCell className="col-span-2 lg:col-span-1">
+                    <RowActions>
+                      <RowActionButton
+                        label="Mark as reviewed"
+                        tone={record.needsReview ? "default" : "positive"}
+                      >
+                        <Check className="size-4" />
+                      </RowActionButton>
+                      <RowActionMenu
+                        label="More actions"
+                        icon={<MoreHorizontal className="size-4" />}
+                        groups={[
+                          {
+                            items: [
+                              {
+                                id: "review",
+                                label: "Mark reviewed",
+                                onSelect: () => {},
+                              },
+                              {
+                                id: "duplicate",
+                                label: "Duplicate",
+                                onSelect: () => {},
+                              },
+                            ],
+                          },
+                        ]}
+                      />
+                    </RowActions>
+                  </ManagementTableCell>
+                </ManagementTableRow>
+              ))}
+            </ManagementTableBody>
+          </ManagementTable>
+        </ManagementTableFrame>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ManagementTableFrame aria-label="Loading table example">
+            <ManagementTableState
+              state="loading"
+              loadingLabel="Loading sample records"
+              loadingRows={3}
+            />
+          </ManagementTableFrame>
+          <ManagementTableFrame aria-label="Empty table example">
+            <ManagementTableState
+              state="empty"
+              title="No records match"
+              description="Try clearing a filter to see the rest of the table."
+            />
+          </ManagementTableFrame>
         </div>
       </section>
     </div>

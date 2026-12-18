@@ -53,3 +53,22 @@ amounts for expected income and outgoing, and outcome color for the net.
 Below it, show a chronological forecast first and keep rule management in
 its own view. Recorded and overdue occurrences stay visible with their own
 labels, outside the future unpaid totals.
+
+## Management table, toolbar and row actions
+
+Use one `ManagementTableFrame` around management lists, with shared toolbar,
+filter-chip and row-action pieces composed inside it. Desktop uses a semantic
+table at `lg+` with a sticky header inside the page scroll container, fixed
+column widths, sortable header indicators and 48–56px rows. Smaller screens use
+the same cells as a two-column labeled record layout; never add horizontal
+scrolling. Amounts stay right-aligned and tabular, row actions keep 44px touch
+targets, and menus use the existing glass dropdown with arrow-key, Escape and
+focus-return behavior. Hover, selected and in-flight rows use existing muted,
+accent and border tokens. Loading and empty states keep the frame footprint.
+Align ledger and reports with the shared `pageContentWidth`. Keep server
+pagination and memoized rows; measure before considering virtualization.
+
+Review: checked the primitives review surface at 1440px and 390px. Desktop
+management rows measured 52–54px with columns aligned and the header sticky;
+the mobile layout reported no horizontal overflow. Row menus opened with Enter,
+listed their actions, closed on Escape and returned focus to the trigger.

@@ -8,7 +8,7 @@ import { type ReactNode, useState } from "react";
 import { z } from "zod";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
 import { EditCategoryDialog } from "@/components/categories/edit-category-dialog";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader, pageContentWidth } from "@/components/layout/page-header";
 import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dialog";
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
 import { SplitTransactionDialog } from "@/components/transactions/split-transaction-dialog";
@@ -24,6 +24,7 @@ import {
 } from "@/hooks/use-transaction-mutations";
 import {
   hasActiveViewFilters,
+  type ViewSearch,
   viewQueryOptions,
   viewSearchSchema,
   viewSummaryQueryOptions,
@@ -62,7 +63,7 @@ function RouteComponent() {
   const queryClient = useQueryClient();
   const search = useSearch({ from: "/_app/reports" });
 
-  const { data } = useQuery(viewQueryOptions(search));
+  const { data, isLoading } = useQuery(viewQueryOptions(search));
   const { data: summary } = useQuery(viewSummaryQueryOptions(search));
   const mutations = useTransactionMutations(search);
 
@@ -129,39 +130,47 @@ function RouteComponent() {
     });
   };
 
+  const handleSortChange = (sort: ViewSearch["sort"]) => {
+    navigate({
+      to: "/reports",
+      search: (prev) => ({ ...prev, sort, page: 1 }),
+    });
+  };
+
   return (
     <EntityPickerProvider>
       <div className="min-h-full">
         <PageHeader title="Reports" />
 
-        <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
+        <div className={cn(pageContentWidth, "space-y-6 py-5 sm:py-6")}>
           <Panel dense>
             <ViewControls route="reports" />
           </Panel>
 
           <SummaryPanel summary={summary} />
 
-          <Panel className="gap-0 overflow-hidden p-0">
-            <TransactionList
-              transactions={transactions}
-              hasActiveFilters={hasActiveViewFilters(search)}
-              reviewOnly={reviewing}
-              mutations={mutations}
-              onCustomSplit={(transaction) =>
-                setSplitDialog({ open: true, transaction })
-              }
-              onEditMerchant={(merchantId) =>
-                setEditMerchant({ open: true, merchantId })
-              }
-              onEditCategory={(categoryId) =>
-                setEditCategory({ open: true, categoryId })
-              }
-              onCreateMerchant={() => setCreateMerchantOpen(true)}
-              onCreateCategory={() => setCreateCategoryOpen(true)}
-              onMerchantClick={handleMerchantClick}
-              onCategoryClick={handleCategoryClick}
-            />
-          </Panel>
+          <TransactionList
+            transactions={transactions}
+            hasActiveFilters={hasActiveViewFilters(search)}
+            reviewOnly={reviewing}
+            mutations={mutations}
+            sort={search.sort}
+            onSortChange={handleSortChange}
+            isLoading={isLoading}
+            onCustomSplit={(transaction) =>
+              setSplitDialog({ open: true, transaction })
+            }
+            onEditMerchant={(merchantId) =>
+              setEditMerchant({ open: true, merchantId })
+            }
+            onEditCategory={(categoryId) =>
+              setEditCategory({ open: true, categoryId })
+            }
+            onCreateMerchant={() => setCreateMerchantOpen(true)}
+            onCreateCategory={() => setCreateCategoryOpen(true)}
+            onMerchantClick={handleMerchantClick}
+            onCategoryClick={handleCategoryClick}
+          />
 
           <Paginator
             pagination={pagination}

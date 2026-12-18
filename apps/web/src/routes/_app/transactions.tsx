@@ -7,7 +7,7 @@ import {
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader, pageContentWidth } from "@/components/layout/page-header";
 import { CreateTransactionForm } from "@/components/transactions/create-transaction-form";
 import { LedgerView } from "@/components/transactions/ledger-view";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ import {
   viewQueryOptions,
   viewSearchSchema,
 } from "@/lib/transaction-view";
+import { cn } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 
 const ledgerSearchSchema = viewSearchSchema.extend({
@@ -105,7 +106,7 @@ function RouteComponent() {
           }
         />
 
-        <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
+        <div className={cn(pageContentWidth, "space-y-6 py-5 sm:py-6")}>
           <LedgerView view={search} onViewChange={handleViewChange} />
         </div>
       </div>

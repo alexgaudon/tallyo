@@ -3,7 +3,6 @@ import { format, parseISO } from "date-fns";
 import {
   ArrowUpDown,
   ChevronDown,
-  SearchIcon,
   SlidersHorizontal,
   Store,
   X,
@@ -13,7 +12,9 @@ import type { DateRange } from "react-day-picker";
 import DateRangePicker from "@/components/date-picker/date-range-picker";
 import { Button } from "@/components/ui/button";
 import { EntityPicker } from "@/components/ui/entity-picker";
+import { FilterChip } from "@/components/ui/filter-chip";
 import { Input } from "@/components/ui/input";
+import { ManagementToolbarSearch } from "@/components/ui/management-toolbar";
 import {
   Select,
   SelectContent,
@@ -270,16 +271,14 @@ function ViewControlsForm({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Search transactions, notes, or IDs..."
-            className="pl-9"
-            aria-label="Search transactions"
-          />
-        </div>
+        <ManagementToolbarSearch
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Search transactions, notes, or IDs..."
+          className="pl-9"
+          containerClassName="flex-1"
+          aria-label="Search transactions"
+        />
         <Button
           type="button"
           variant="outline"
@@ -340,19 +339,18 @@ function ViewControlsForm({
               <SelectItem value="amount">Largest first</SelectItem>
             </SelectContent>
           </Select>
-          <Button
-            type="button"
-            variant={search.noMerchant ? "secondary" : "outline"}
-            size="sm"
-            className="h-9"
-            aria-pressed={Boolean(search.noMerchant)}
+          <FilterChip
+            label={
+              <>
+                <Store className="h-3.5 w-3.5" aria-hidden="true" />
+                No merchant
+              </>
+            }
+            selected={Boolean(search.noMerchant)}
             onClick={() =>
               onUpdate({ noMerchant: search.noMerchant ? undefined : true })
             }
-          >
-            <Store className="h-3.5 w-3.5" />
-            No merchant
-          </Button>
+          />
           {hasActiveViewFilters(search) ? (
             <Button
               type="button"

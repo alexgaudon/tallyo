@@ -51,7 +51,7 @@ export function LedgerView({
 }: LedgerViewProps) {
   const queryClient = useQueryClient();
 
-  const { data } = useQuery(viewQueryOptions(view, scope));
+  const { data, isLoading } = useQuery(viewQueryOptions(view, scope));
   const mutations = useTransactionMutations(view, scope);
 
   const [editMerchant, setEditMerchant] = useState<{
@@ -108,31 +108,32 @@ export function LedgerView({
         />
       ) : null}
 
-      <Panel className="gap-0 overflow-hidden p-0">
-        <TransactionList
-          transactions={transactions}
-          hasActiveFilters={hasActiveViewFilters(view)}
-          reviewOnly={reviewing}
-          mutations={mutations}
-          onCustomSplit={(transaction) =>
-            setSplitDialog({ open: true, transaction })
-          }
-          onEditMerchant={(merchantId) =>
-            setEditMerchant({ open: true, merchantId })
-          }
-          onEditCategory={(categoryId) =>
-            setEditCategory({ open: true, categoryId })
-          }
-          onCreateMerchant={() => setCreateMerchantOpen(true)}
-          onCreateCategory={() => setCreateCategoryOpen(true)}
-          onMerchantClick={(merchantId) =>
-            onViewChange({ ...view, merchants: [merchantId], page: 1 })
-          }
-          onCategoryClick={(categoryId) =>
-            onViewChange({ ...view, categories: [categoryId], page: 1 })
-          }
-        />
-      </Panel>
+      <TransactionList
+        transactions={transactions}
+        hasActiveFilters={hasActiveViewFilters(view)}
+        reviewOnly={reviewing}
+        mutations={mutations}
+        sort={view.sort}
+        onSortChange={(sort) => onViewChange({ ...view, sort, page: 1 })}
+        isLoading={isLoading}
+        onCustomSplit={(transaction) =>
+          setSplitDialog({ open: true, transaction })
+        }
+        onEditMerchant={(merchantId) =>
+          setEditMerchant({ open: true, merchantId })
+        }
+        onEditCategory={(categoryId) =>
+          setEditCategory({ open: true, categoryId })
+        }
+        onCreateMerchant={() => setCreateMerchantOpen(true)}
+        onCreateCategory={() => setCreateCategoryOpen(true)}
+        onMerchantClick={(merchantId) =>
+          onViewChange({ ...view, merchants: [merchantId], page: 1 })
+        }
+        onCategoryClick={(categoryId) =>
+          onViewChange({ ...view, categories: [categoryId], page: 1 })
+        }
+      />
 
       <Paginator
         pagination={pagination}

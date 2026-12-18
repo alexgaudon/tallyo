@@ -3,28 +3,6 @@ import { format, parseISO } from "date-fns";
 import { Check, MoreHorizontal, Repeat, Split, Trash } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { formatCategoryText } from "@/components/categories/category-select";
-import { Button } from "@/components/ui/button";
-import { CurrencyAmount } from "@/components/ui/currency-amount";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { EntityPicker } from "@/components/ui/entity-picker";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import type {
-  LedgerTransaction,
-  TransactionMutations,
-  TransactionPendingKind,
-} from "@/hooks/use-transaction-mutations";
-import { cn } from "@/lib/utils";
-import type { MerchantWithKeywordsAndCategory } from "../../../../server/src/routers";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,20 +13,35 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "../ui/alert-dialog";
-import { Badge } from "../ui/badge";
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { CurrencyAmount } from "@/components/ui/currency-amount";
+import { EntityPicker } from "@/components/ui/entity-picker";
+import {
+  ManagementTableCell,
+  ManagementTableRow,
+} from "@/components/ui/management-table";
+import {
+  RowActionButton,
+  RowActionMenu,
+  RowActions,
+} from "@/components/ui/row-actions";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import type {
+  LedgerTransaction,
+  TransactionMutations,
+  TransactionPendingKind,
+} from "@/hooks/use-transaction-mutations";
+import type { MerchantWithKeywordsAndCategory } from "../../../../server/src/routers";
 import {
   CategorySuggestionButton,
   MerchantSuggestionButton,
 } from "./suggestion-button";
-
-/**
- * Shared column template: two columns on narrow screens, six aligned columns on
- * wide screens. The amount cell pins itself to the last-but-one column so the
- * rest of the DOM can stack naturally underneath on mobile.
- */
-export const LEDGER_GRID_COLUMNS =
-  "grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[7rem_minmax(0,1.3fr)_minmax(0,1.4fr)_minmax(9rem,1.1fr)_auto_auto]";
 
 function parseTransactionDate(dateValue: string | Date) {
   if (typeof dateValue === "string") {
@@ -213,16 +206,18 @@ export const TransactionRow = memo(function TransactionRow({
   };
 
   return (
-    <div
-      className={cn(
-        "grid items-start gap-x-3 gap-y-2 px-3 py-3 transition-soft hover:bg-muted/40 sm:items-center",
-        LEDGER_GRID_COLUMNS,
-        !transaction.reviewed && "border-l-2 border-l-accent",
-      )}
+    <ManagementTableRow
+      accent={!transaction.reviewed}
+      selected={pendingKind !== null}
+      aria-busy={pendingKind ? true : undefined}
+      className="grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 lg:h-13 lg:items-center lg:gap-0 lg:px-0 lg:py-0 lg:[&>td]:py-1.5"
     >
       {/* Date */}
-      <div className="col-start-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <TooltipProvider>
+      <ManagementTableCell
+        label="Date"
+        className="col-start-1 row-start-1 self-center lg:col-auto lg:row-auto lg:self-auto"
+      >
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="cursor-default whitespace-nowrap">
@@ -233,35 +228,44 @@ export const TransactionRow = memo(function TransactionRow({
               <p>{formatRelativeTime(transaction.date)}</p>
             </TooltipContent>
           </Tooltip>
-        </TooltipProvider>
-        {isUpcoming && (
-          <span
-            className="h-2 w-2 shrink-0 rounded-full bg-accent"
-            title="Upcoming transaction"
-          />
-        )}
-        {isSplit && (
-          <Badge variant="outline" className="px-1 py-0 text-[10px]">
-            Split
-          </Badge>
-        )}
-      </div>
+          {isUpcoming && (
+            <span
+              className="h-2 w-2 shrink-0 rounded-full bg-accent"
+              title="Upcoming transaction"
+            />
+          )}
+          {isSplit && (
+            <Badge variant="outline" className="px-1 py-0 text-[10px]">
+              Split
+            </Badge>
+          )}
+        </div>
+      </ManagementTableCell>
 
       {/* Amount */}
-      <div className="col-start-2 row-start-1 justify-self-end sm:col-start-5 sm:row-start-1">
-        <CurrencyAmount
-          amount={transaction.amount}
-          showColor
-          className="text-base font-semibold"
-        />
-      </div>
+      <ManagementTableCell
+        label="Amount"
+        align="right"
+        className="col-start-2 row-start-1 lg:col-auto lg:row-auto"
+      >
+        <div className="flex justify-end">
+          <CurrencyAmount
+            amount={transaction.amount}
+            showColor
+            className="text-base font-semibold"
+          />
+        </div>
+      </ManagementTableCell>
 
       {/* Merchant */}
-      <div className="col-span-2 min-w-0 sm:col-span-1">
+      <ManagementTableCell
+        label="Merchant"
+        className="col-span-2 lg:col-span-1"
+      >
         {/* The raw bank descriptor: the thing you actually match a merchant
             against, and the input to keyword matching. */}
         <div
-          className="mb-1 truncate text-xs text-muted-foreground"
+          className="mb-1 truncate text-xs text-muted-foreground lg:mb-0.5"
           title={transaction.transactionDetails}
         >
           {transaction.transactionDetails}
@@ -291,13 +295,13 @@ export const TransactionRow = memo(function TransactionRow({
             <Button
               variant="ghost"
               size="sm"
-              className="h-auto p-1 text-muted-foreground transition-soft hover:bg-muted/50 hover:text-foreground"
+              className="h-auto max-w-full justify-start p-1 text-muted-foreground transition-soft hover:bg-muted/50 hover:text-foreground lg:py-0.5"
               onClick={() =>
                 transaction.merchant &&
                 onMerchantClick?.(transaction.merchant.id)
               }
             >
-              {transaction.merchant.name}
+              <span className="truncate">{transaction.merchant.name}</span>
             </Button>
           ) : (
             <span className="text-sm text-muted-foreground">No merchant</span>
@@ -337,10 +341,13 @@ export const TransactionRow = memo(function TransactionRow({
             {transaction.externalId}
           </span>
         ) : null}
-      </div>
+      </ManagementTableCell>
 
       {/* Category */}
-      <div className="col-span-2 min-w-0 sm:col-span-1">
+      <ManagementTableCell
+        label="Category"
+        className="col-span-2 lg:col-span-1"
+      >
         {transaction.reviewed ? (
           <div className="flex items-center gap-2">
             {transaction.category ? (
@@ -398,10 +405,10 @@ export const TransactionRow = memo(function TransactionRow({
             />
           </div>
         )}
-      </div>
+      </ManagementTableCell>
 
       {/* Notes */}
-      <div className="col-span-2 min-w-0 sm:col-span-1">
+      <ManagementTableCell label="Notes" className="col-span-2 lg:col-span-1">
         <input
           type="text"
           value={note}
@@ -418,112 +425,98 @@ export const TransactionRow = memo(function TransactionRow({
           }}
           placeholder="Add notes..."
           aria-label="Transaction notes"
-          className="h-9 w-full rounded-md border border-input bg-background/80 px-2 text-base transition-soft focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+          className="h-11 w-full rounded-md border border-input bg-background/80 px-2 text-base transition-soft focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:cursor-not-allowed disabled:opacity-50 lg:h-9 lg:text-sm"
           disabled={pendingKind === "notes"}
         />
-      </div>
+      </ManagementTableCell>
 
       {/* Actions */}
-      <div className="col-span-2 flex items-center justify-end gap-1 sm:col-span-1">
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => mutations.toggleReviewed({ id: transaction.id })}
-                className={cn(
-                  "size-9 rounded-full border border-transparent bg-background transition-soft hover:border-muted-foreground/30 hover:bg-muted/60 active:scale-95",
-                  transaction.reviewed
-                    ? "text-income"
-                    : "text-muted-foreground",
-                )}
-                disabled={isReviewDisabled || pendingKind === "review"}
-                aria-label={
-                  transaction.reviewed
-                    ? "Mark as unreviewed"
-                    : "Mark as reviewed"
-                }
-              >
-                <Check className="size-4" />
-              </Button>
-            </TooltipTrigger>
-            {isReviewDisabled && missingAssignment ? (
-              <TooltipContent>
-                <p>{missingAssignment}</p>
-              </TooltipContent>
-            ) : null}
-          </Tooltip>
-        </TooltipProvider>
+      <ManagementTableCell className="col-span-2 lg:col-span-1">
+        <RowActions>
+          <RowActionButton
+            label={
+              transaction.reviewed ? "Mark as unreviewed" : "Mark as reviewed"
+            }
+            tooltip={isReviewDisabled ? missingAssignment : undefined}
+            tone={transaction.reviewed ? "positive" : "default"}
+            disabled={isReviewDisabled || pendingKind === "review"}
+            onClick={() => mutations.toggleReviewed({ id: transaction.id })}
+          >
+            <Check className="size-4" />
+          </RowActionButton>
 
-        {!isSplit ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-9 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                aria-label={
-                  transaction.reviewed ? "More actions" : "Split transaction"
-                }
-              >
-                {transaction.reviewed ? (
+          {!isSplit ? (
+            <RowActionMenu
+              label={
+                transaction.reviewed ? "More actions" : "Split transaction"
+              }
+              icon={
+                transaction.reviewed ? (
                   <MoreHorizontal className="size-4" />
                 ) : (
                   <Split className="size-4" />
-                )}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {!transaction.reviewed ? (
-                <>
-                  <DropdownMenuItem onSelect={handleQuickSplit}>
-                    Split in half
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => onCustomSplit(transaction)}>
-                    Custom split...
-                  </DropdownMenuItem>
-                </>
-              ) : null}
-              <DropdownMenuItem onSelect={handleMakeRecurring}>
-                <Repeat className="size-4" />
-                Make recurring...
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
+                )
+              }
+              groups={[
+                ...(!transaction.reviewed
+                  ? [
+                      {
+                        items: [
+                          {
+                            id: "split-half",
+                            label: "Split in half",
+                            onSelect: handleQuickSplit,
+                          },
+                          {
+                            id: "custom-split",
+                            label: "Custom split...",
+                            onSelect: () => onCustomSplit(transaction),
+                          },
+                        ],
+                      },
+                    ]
+                  : []),
+                {
+                  items: [
+                    {
+                      id: "make-recurring",
+                      label: "Make recurring...",
+                      icon: <Repeat className="size-4" />,
+                      onSelect: handleMakeRecurring,
+                    },
+                  ],
+                },
+              ]}
+            />
+          ) : null}
 
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9"
-              aria-label="Delete transaction"
-            >
-              <Trash className="size-4" />
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete Transaction</AlertDialogTitle>
-            </AlertDialogHeader>
-            <AlertDialogDescription>
-              Are you sure you want to delete this transaction?
-            </AlertDialogDescription>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() =>
-                  mutations.deleteTransaction({ id: transaction.id })
-                }
-              >
-                Delete
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
-    </div>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <RowActionButton label="Delete transaction" tone="destructive">
+                <Trash className="size-4" />
+              </RowActionButton>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete Transaction</AlertDialogTitle>
+              </AlertDialogHeader>
+              <AlertDialogDescription>
+                Are you sure you want to delete this transaction?
+              </AlertDialogDescription>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() =>
+                    mutations.deleteTransaction({ id: transaction.id })
+                  }
+                >
+                  Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </RowActions>
+      </ManagementTableCell>
+    </ManagementTableRow>
   );
 });
