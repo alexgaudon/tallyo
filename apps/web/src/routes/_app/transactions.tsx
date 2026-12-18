@@ -87,9 +87,9 @@ function RouteComponent() {
   };
 
   const handleCreateSuccess = () => {
-    queryClient.invalidateQueries({ queryKey: viewKey });
-    queryClient.invalidateQueries({ queryKey: summaryKey });
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({ queryKey: viewKey });
+    void queryClient.invalidateQueries({ queryKey: summaryKey });
+    void queryClient.invalidateQueries({
       queryKey: orpc.categories.getUserCategories.queryOptions().queryKey,
     });
     setIsCreateFormOpen(false);

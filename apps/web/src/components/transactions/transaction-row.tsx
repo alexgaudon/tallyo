@@ -45,6 +45,7 @@ import type {
 import { getMissingAssignment } from "@/lib/transaction-detail";
 import { cn } from "@/lib/utils";
 import type { MerchantWithKeywordsAndCategory } from "../../../../server/src/routers";
+import { SelectionCheckbox } from "./selection-checkbox";
 import {
   CategorySuggestionButton,
   MerchantSuggestionButton,
@@ -161,6 +162,10 @@ interface TransactionRowProps {
   onCategoryClick?: (categoryId: string) => void;
   onOpenTransaction?: (transactionId: string) => void;
   selected?: boolean;
+  /** Bulk checkbox selection, independent from keyboard active row selection. */
+  checked?: boolean;
+  onToggleChecked?: () => void;
+  selectionDisabled?: boolean;
   onRowFocus?: (transactionId: string) => void;
   onNavigateRow?: (transactionId: string, direction: 1 | -1) => void;
 }
@@ -180,6 +185,9 @@ export const TransactionRow = memo(function TransactionRow({
   onCategoryClick,
   onOpenTransaction,
   selected = false,
+  checked = false,
+  onToggleChecked,
+  selectionDisabled = false,
   onRowFocus,
   onNavigateRow,
 }: TransactionRowProps) {
@@ -253,6 +261,8 @@ export const TransactionRow = memo(function TransactionRow({
     onOpenTransaction(transaction.id);
   };
 
+  const hasSelection = Boolean(onToggleChecked);
+
   const handleRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
     if (event.target !== event.currentTarget) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -278,6 +288,7 @@ export const TransactionRow = memo(function TransactionRow({
       }
       aria-keyshortcuts={onOpenTransaction ? "Enter" : undefined}
       selected={selected && !pendingKind}
+      data-bulk-selected={checked ? "true" : undefined}
       data-review-state={transaction.reviewed ? "reviewed" : "unreviewed"}
       tabIndex={onOpenTransaction ? 0 : undefined}
       onClick={onOpenTransaction ? handleRowClick : undefined}
@@ -290,17 +301,37 @@ export const TransactionRow = memo(function TransactionRow({
         onOpenTransaction || onNavigateRow ? handleRowKeyDown : undefined
       }
       className={cn(
-        "grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 @min-[60rem]:h-12 @min-[60rem]:items-center @min-[60rem]:gap-0 @min-[60rem]:px-0 @min-[60rem]:py-0 @min-[60rem]:[&>td]:py-1",
+        hasSelection
+          ? "grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 px-3 py-2.5 @min-[60rem]:h-12 @min-[60rem]:items-center @min-[60rem]:gap-0 @min-[60rem]:px-0 @min-[60rem]:py-0 @min-[60rem]:[&>td]:py-1"
+          : "grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 @min-[60rem]:h-12 @min-[60rem]:items-center @min-[60rem]:gap-0 @min-[60rem]:px-0 @min-[60rem]:py-0 @min-[60rem]:[&>td]:py-1",
+        checked && "bg-accent/5",
         !transaction.reviewed &&
           "border-l-2 border-l-warning @min-[60rem]:border-l-0 @min-[60rem]:[&>td:first-child]:border-l-2 @min-[60rem]:[&>td:first-child]:border-l-warning",
         onOpenTransaction &&
           "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
       )}
     >
+      {hasSelection ? (
+        <ManagementTableCell className="col-start-1 row-start-1 self-start py-0 @min-[60rem]:w-10 @min-[60rem]:px-0 @min-[60rem]:text-center @min-[60rem]:py-1">
+          <SelectionCheckbox
+            label={`Select transaction ${
+              merchantLabel || transaction.transactionDetails || transaction.id
+            }`}
+            checked={checked}
+            disabled={selectionDisabled || Boolean(pendingKind)}
+            onChange={() => onToggleChecked?.()}
+          />
+        </ManagementTableCell>
+      ) : null}
+
       {/* Date */}
       <ManagementTableCell
         label="Date"
-        className="col-start-1 row-start-1 self-start @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+        className={
+          hasSelection
+            ? "col-start-2 row-start-1 self-start @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+            : "col-start-1 row-start-1 self-start @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+        }
       >
         <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
           <Tooltip>
@@ -331,7 +362,11 @@ export const TransactionRow = memo(function TransactionRow({
           raw description as the fallback when no merchant is assigned. */}
       <ManagementTableCell
         label="Merchant"
-        className="col-span-2 col-start-1 row-start-2 @min-[60rem]:col-span-1 @min-[60rem]:col-start-auto @min-[60rem]:row-auto"
+        className={
+          hasSelection
+            ? "col-span-3 col-start-1 row-start-2 @min-[60rem]:col-span-1 @min-[60rem]:col-start-auto @min-[60rem]:row-auto"
+            : "col-span-2 col-start-1 row-start-2 @min-[60rem]:col-span-1 @min-[60rem]:col-start-auto @min-[60rem]:row-auto"
+        }
       >
         <div className="flex min-w-0 flex-col gap-0.5">
           {transaction.reviewed ? (
@@ -450,7 +485,11 @@ export const TransactionRow = memo(function TransactionRow({
       {/* Category — keeps the parent context above the child name. */}
       <ManagementTableCell
         label="Category"
-        className="col-start-1 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
+        className={
+          hasSelection
+            ? "col-start-2 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
+            : "col-start-1 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
+        }
       >
         {transaction.reviewed ? (
           transaction.category ? (
@@ -525,7 +564,11 @@ export const TransactionRow = memo(function TransactionRow({
       {/* Notes — presence indicator; editing lives in the detail drawer. */}
       <ManagementTableCell
         label="Notes"
-        className="col-start-2 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
+        className={
+          hasSelection
+            ? "col-start-3 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
+            : "col-start-2 row-start-4 min-w-0 @min-[60rem]:col-auto @min-[60rem]:row-auto"
+        }
       >
         <TransactionNotesPresence transaction={transaction} />
       </ManagementTableCell>
@@ -535,7 +578,11 @@ export const TransactionRow = memo(function TransactionRow({
       <ManagementTableCell
         label="Amount"
         align="right"
-        className="col-start-2 row-start-1 justify-self-end self-start @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+        className={
+          hasSelection
+            ? "col-start-3 row-start-1 justify-self-end self-start @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+            : "col-start-2 row-start-1 justify-self-end self-start @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+        }
       >
         <div className="flex min-w-0 max-w-full justify-end overflow-hidden">
           <CurrencyAmount
@@ -546,7 +593,13 @@ export const TransactionRow = memo(function TransactionRow({
       </ManagementTableCell>
 
       {/* Status — the only amber state on the row. */}
-      <ManagementTableCell className="col-start-1 row-start-3 self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto">
+      <ManagementTableCell
+        className={
+          hasSelection
+            ? "col-start-2 row-start-3 self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+            : "col-start-1 row-start-3 self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+        }
+      >
         <div
           className="min-w-0"
           onClick={stopRowActivation}
@@ -587,7 +640,13 @@ export const TransactionRow = memo(function TransactionRow({
       </ManagementTableCell>
 
       {/* Actions */}
-      <ManagementTableCell className="col-start-2 row-start-3 justify-self-end self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto">
+      <ManagementTableCell
+        className={
+          hasSelection
+            ? "col-start-3 row-start-3 justify-self-end self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+            : "col-start-2 row-start-3 justify-self-end self-center @min-[60rem]:col-auto @min-[60rem]:row-auto @min-[60rem]:self-auto"
+        }
+      >
         <div
           className="flex justify-end"
           onClick={stopRowActivation}

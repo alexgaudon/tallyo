@@ -303,7 +303,7 @@ function RouteComponent() {
           transaction={splitDialog.transaction}
           queryKey={viewKey}
           onSuccess={() => {
-            queryClient.invalidateQueries({ queryKey: summaryKey });
+            void queryClient.invalidateQueries({ queryKey: summaryKey });
             if (splitDialog.fromDrawer) {
               closeRecord({ ignoreBlocker: true });
             }

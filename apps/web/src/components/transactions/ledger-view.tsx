@@ -1,23 +1,32 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
 import { EditCategoryDialog } from "@/components/categories/edit-category-dialog";
 import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dialog";
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
 import { ReviewCard } from "@/components/transactions/review-card";
 import { SplitTransactionDialog } from "@/components/transactions/split-transaction-dialog";
+import { TransactionBulkActions } from "@/components/transactions/transaction-bulk-actions";
 import { TransactionDetailDrawer } from "@/components/transactions/transaction-detail-drawer";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { TransactionSummaryStrip } from "@/components/transactions/transaction-summary";
 import { ViewControls } from "@/components/transactions/view-controls";
 import { type PaginationInfo, Paginator } from "@/components/ui/paginator";
 import { Panel } from "@/components/ui/panel";
+import { useLedgerSelection } from "@/hooks/use-ledger-selection";
 import { useRecordDrawerUrl } from "@/hooks/use-record-drawer-url";
 import { useTransactionReviewNavigation } from "@/hooks/use-transaction-review-navigation";
 import {
   type LedgerTransaction,
   useTransactionMutations,
 } from "@/hooks/use-transaction-mutations";
+import {
+  type BulkResultLike,
+  buildBulkNotice,
+  getSelectionScopeKey,
+  getVisibleTransactionIds,
+} from "@/lib/ledger-bulk";
 import { getPendingKindForTransaction } from "@/lib/transaction-detail";
 import {
   hasActiveViewFilters,
@@ -28,6 +37,8 @@ import {
 } from "@/lib/transaction-view";
 import { cn } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
+
+const EMPTY_TRANSACTIONS: LedgerTransaction[] = [];
 
 export interface LedgerViewProps {
   /** The view to render. The parent owns where this state lives (URL or lens). */
@@ -98,7 +109,26 @@ export function LedgerView({
     onOpenChange: onTransactionDrawerOpenChange,
   } = useRecordDrawerUrl({ param: "transaction" });
 
-  const transactions = data?.transactions ?? [];
+  const transactions = data?.transactions ?? EMPTY_TRANSACTIONS;
+  const visibleIds = useMemo(
+    () => getVisibleTransactionIds(transactions),
+    [transactions],
+  );
+  const selectionScopeKey = getSelectionScopeKey(view, scope);
+  const selection = useLedgerSelection({
+    scopeKey: selectionScopeKey,
+    visibleIds,
+  });
+
+  // Bulk deletes on the last page can leave the requested page past the end.
+  useEffect(() => {
+    if (!data || view.page <= 1) return;
+    const totalPages = Math.max(1, data.pagination.totalPages);
+    if (data.pagination.total === 0 || view.page > totalPages) {
+      void onViewChange({ ...view, page: totalPages }, { replace: true });
+    }
+  }, [data, view, onViewChange]);
+
   const selectedTransaction = recordId
     ? (transactions.find((transaction) => transaction.id === recordId) ?? null)
     : null;
@@ -127,12 +157,74 @@ export function LedgerView({
   });
 
   const refreshView = () => {
-    queryClient.invalidateQueries({ queryKey: viewKey });
-    queryClient.invalidateQueries({ queryKey: summaryKey });
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({ queryKey: viewKey });
+    void queryClient.invalidateQueries({ queryKey: summaryKey });
+    void queryClient.invalidateQueries({
       queryKey: orpc.categories.getUserCategories.queryOptions().queryKey,
     });
   };
+
+  const reportBulkResult = (
+    result: BulkResultLike,
+    labels: { success: string; failure: string },
+  ) => {
+    if (result.succeededIds.length > 0) {
+      selection.removeIds(result.succeededIds);
+    }
+    const notice = buildBulkNotice(result, labels);
+    if (notice.status === "success") {
+      toast.success(notice.message);
+    } else if (notice.status === "warning") {
+      toast.warning(notice.message);
+    } else {
+      toast.error(notice.message);
+    }
+  };
+
+  const runBulk = async (
+    labels: { success: string; failure: string },
+    action: (ids: string[]) => Promise<BulkResultLike>,
+  ) => {
+    const ids = selection.selectedIds;
+    if (ids.length === 0) return;
+    try {
+      const result = await action(ids);
+      reportBulkResult(result, labels);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : `Could not ${labels.failure}.`,
+      );
+    }
+  };
+
+  const handleBulkReview = (reviewed: boolean) =>
+    runBulk(
+      reviewed
+        ? { success: "marked as reviewed", failure: "mark as reviewed" }
+        : { success: "marked as unreviewed", failure: "mark as unreviewed" },
+      (ids) => mutations.bulkUpdateReviewed({ ids, reviewed }),
+    );
+
+  const handleBulkMerchant = (merchantId: string | null) =>
+    runBulk(
+      merchantId
+        ? { success: "assigned merchant", failure: "assign merchant" }
+        : { success: "cleared merchant", failure: "clear merchant" },
+      (ids) => mutations.bulkUpdateMerchant({ ids, merchantId }),
+    );
+
+  const handleBulkCategory = (categoryId: string | null) =>
+    runBulk(
+      categoryId
+        ? { success: "assigned category", failure: "assign category" }
+        : { success: "cleared category", failure: "clear category" },
+      (ids) => mutations.bulkUpdateCategory({ ids, categoryId }),
+    );
+
+  const handleBulkDelete = () =>
+    runBulk({ success: "deleted", failure: "delete" }, (ids) =>
+      mutations.bulkDeleteTransactions({ ids }),
+    );
 
   return (
     <div className={cn(dense ? "space-y-4" : "space-y-6", className)}>
@@ -141,6 +233,22 @@ export function LedgerView({
           view={view}
           onViewChange={onViewChange}
           resultCount={data ? pagination.total : undefined}
+          selectedCount={selection.selectedIds.length}
+          bulkLabel={`${selection.selectedIds.length} selected on this page`}
+          bulk={
+            <TransactionBulkActions
+              selectedCount={selection.selectedIds.length}
+              isPending={mutations.isBulkPending}
+              onSetReviewed={(reviewed) => void handleBulkReview(reviewed)}
+              onAssignMerchant={(merchantId) =>
+                void handleBulkMerchant(merchantId)
+              }
+              onAssignCategory={(categoryId) =>
+                void handleBulkCategory(categoryId)
+              }
+              onDelete={() => void handleBulkDelete()}
+            />
+          }
         />
       </Panel>
 
@@ -174,6 +282,10 @@ export function LedgerView({
         sort={view.sort}
         onSortChange={(sort) => onViewChange({ ...view, sort, page: 1 })}
         isLoading={isLoading}
+        selectedIds={selection.selectedSet}
+        onToggleSelected={selection.toggleId}
+        onToggleAllVisible={selection.toggleAllVisible}
+        selectionDisabled={mutations.isBulkPending}
         onCustomSplit={(transaction) =>
           setSplitDialog({ open: true, transaction, fromDrawer: false })
         }
@@ -277,7 +389,7 @@ export function LedgerView({
         transaction={splitDialog.transaction}
         queryKey={viewKey}
         onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: summaryKey });
+          void queryClient.invalidateQueries({ queryKey: summaryKey });
           if (splitDialog.fromDrawer) {
             closeRecord({ ignoreBlocker: true });
           }

@@ -64,6 +64,10 @@ function renderLedger(
   overrides: Record<string, unknown> = {},
   pending: Record<string, string> = {},
   onOpenTransaction?: (transactionId: string) => void,
+  selection?: {
+    selectedIds?: ReadonlySet<string>;
+    disabled?: boolean;
+  },
 ) {
   return renderToStaticMarkup(
     createElement(TransactionList, {
@@ -79,6 +83,14 @@ function renderLedger(
       onCreateMerchant: () => {},
       onCreateCategory: () => {},
       onOpenTransaction,
+      ...(selection
+        ? {
+            selectedIds: selection.selectedIds ?? new Set<string>(),
+            onToggleSelected: () => {},
+            onToggleAllVisible: () => {},
+            selectionDisabled: selection.disabled ?? false,
+          }
+        : {}),
     }),
   );
 }
@@ -306,5 +318,38 @@ describe("transaction ledger table", () => {
       /data-slot="management-table-header-cell"[^>]*class="[^"]*uppercase/,
     );
     expect(markup).not.toMatch(/text-\[11px\][^"]*uppercase/);
+  });
+
+  it("renders explicit row and select-all-visible checkboxes when enabled", () => {
+    const unselected = renderLedger({}, {}, undefined, {
+      selectedIds: new Set<string>(),
+    });
+    expect(unselected).toContain(
+      'aria-label="Select all 1 visible transaction on this page"',
+    );
+    expect(unselected).toContain(
+      'aria-label="Select transaction Blue Bottle Coffee"',
+    );
+    expect(unselected).not.toContain("all matching");
+    expect(unselected).not.toContain('data-bulk-selected="true"');
+
+    const selected = renderLedger({}, {}, undefined, {
+      selectedIds: new Set(["tx-1"]),
+    });
+    expect(selected).toContain(
+      'aria-label="Clear selection of 1 visible transaction on this page"',
+    );
+    expect(selected).toContain('data-bulk-selected="true"');
+    expect(selected).toContain("grid-cols-[auto_minmax(0,1fr)_auto]");
+    // Keyboard active-row selection stays independent from the checkbox.
+    expect(selected).not.toContain('data-selected="true"');
+  });
+
+  it("disables row checkboxes for pending bulk operations", () => {
+    const markup = renderLedger({}, {}, undefined, {
+      selectedIds: new Set<string>(),
+      disabled: true,
+    });
+    expect(markup).toMatch(/type="checkbox"[^>]*disabled=""/);
   });
 });

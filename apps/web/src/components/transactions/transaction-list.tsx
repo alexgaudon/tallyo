@@ -18,6 +18,7 @@ import { findMerchantsMatchingDetails } from "@/lib/merchant-suggestions";
 import { getPendingKindForTransaction } from "@/lib/transaction-detail";
 import { orpc } from "@/utils/orpc";
 import type { MerchantWithKeywordsAndCategory } from "../../../../server/src/routers";
+import { SelectionCheckbox } from "./selection-checkbox";
 import { TransactionRow } from "./transaction-row";
 
 interface TransactionListProps {
@@ -29,6 +30,11 @@ interface TransactionListProps {
   sort?: "date" | "amount";
   onSortChange?: (sort: "date" | "amount") => void;
   isLoading?: boolean;
+  /** Checked bulk-selection IDs; omit to render the table without checkboxes. */
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelected?: (transactionId: string) => void;
+  onToggleAllVisible?: () => void;
+  selectionDisabled?: boolean;
   onCustomSplit: (transaction: LedgerTransaction) => void;
   onEditMerchant: (merchantId: string) => void;
   onEditCategory: (categoryId: string) => void;
@@ -47,6 +53,10 @@ export function TransactionList({
   sort,
   onSortChange,
   isLoading = false,
+  selectedIds,
+  onToggleSelected,
+  onToggleAllVisible,
+  selectionDisabled = false,
   onCustomSplit,
   onEditMerchant,
   onEditCategory,
@@ -195,17 +205,48 @@ export function TransactionList({
   }
 
   const sortable = Boolean(onSortChange);
+  const selectionEnabled = Boolean(onToggleSelected && onToggleAllVisible);
+  const visibleCount = transactions.length;
+  const allVisibleSelected =
+    selectionEnabled &&
+    visibleCount > 0 &&
+    transactions.every((transaction) => selectedIds?.has(transaction.id));
+  const someVisibleSelected =
+    selectionEnabled &&
+    transactions.some((transaction) => selectedIds?.has(transaction.id));
 
   return (
     <div ref={listRef} className="min-w-0">
       <span className="sr-only">
         Use J and K to move between transactions, Enter to open details, and
         Escape to clear the selected row.
+        {selectionEnabled
+          ? " Use the checkboxes to select visible rows for bulk actions."
+          : ""}
       </span>
       <ManagementTableFrame aria-label="Transactions">
         <ManagementTable>
           <ManagementTableHead>
             <tr>
+              {selectionEnabled ? (
+                <ManagementTableHeaderCell className="w-10 px-0 text-center">
+                  <SelectionCheckbox
+                    label={
+                      allVisibleSelected
+                        ? `Clear selection of ${visibleCount} visible ${
+                            visibleCount === 1 ? "transaction" : "transactions"
+                          } on this page`
+                        : `Select all ${visibleCount} visible ${
+                            visibleCount === 1 ? "transaction" : "transactions"
+                          } on this page`
+                    }
+                    checked={Boolean(allVisibleSelected)}
+                    indeterminate={someVisibleSelected && !allVisibleSelected}
+                    disabled={selectionDisabled || visibleCount === 0}
+                    onChange={() => onToggleAllVisible?.()}
+                  />
+                </ManagementTableHeaderCell>
+              ) : null}
               <ManagementTableHeaderCell
                 className="w-[6.5rem]"
                 sortDirection={
@@ -263,6 +304,13 @@ export function TransactionList({
                   mutations.pending,
                 )}
                 mutations={mutations}
+                checked={Boolean(selectedIds?.has(transaction.id))}
+                onToggleChecked={
+                  onToggleSelected
+                    ? () => onToggleSelected(transaction.id)
+                    : undefined
+                }
+                selectionDisabled={selectionDisabled}
                 onCustomSplit={onCustomSplit}
                 onEditMerchant={onEditMerchant}
                 onEditCategory={onEditCategory}

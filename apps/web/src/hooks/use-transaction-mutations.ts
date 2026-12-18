@@ -1,5 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  applyBulkReviewedToViewData,
+  patchTransactionsInView,
+  removeTransactionsFromViewData,
+} from "@/lib/ledger-bulk";
+import {
   type ViewScope,
   type ViewSearch,
   viewQueryOptions,
@@ -226,17 +231,7 @@ export function useTransactionMutations(
   const removeTransaction = (
     data: LedgerViewData,
     id: string,
-  ): LedgerViewData => {
-    const total = Math.max(0, data.pagination.total - 1);
-    return {
-      transactions: data.transactions.filter((tx) => tx.id !== id),
-      pagination: {
-        ...data.pagination,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / data.pagination.pageSize)),
-      },
-    };
-  };
+  ): LedgerViewData => removeTransactionsFromViewData(data, [id]);
 
   const deleteTransaction = useMutation(
     orpc.transactions.deleteTransaction.mutationOptions({
@@ -255,13 +250,153 @@ export function useTransactionMutations(
     ),
   );
 
+  const invalidateAfterBulk = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: view.queryKey }),
+      queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
+      queryClient.invalidateQueries({ queryKey: dashboardQueryKey }),
+      queryClient.invalidateQueries({ queryKey: categoriesQueryKey }),
+      queryClient.invalidateQueries({ queryKey: merchantsQueryKey }),
+    ]);
+  };
+
+  const bulkUpdateReviewed = useMutation(
+    orpc.transactions.bulkUpdateTransactionReviewed.mutationOptions({
+      onMutate: async (vars) => {
+        await queryClient.cancelQueries({ queryKey: view.queryKey });
+        const previousData = queryClient.getQueryData<LedgerViewData>(
+          view.queryKey,
+        );
+        const previousSession = queryClient.getQueryData(sessionQueryKey);
+        if (previousData) {
+          const { data, unreviewedDelta } = applyBulkReviewedToViewData(
+            previousData,
+            vars.ids,
+            vars.reviewed,
+          );
+          queryClient.setQueryData<LedgerViewData>(view.queryKey, data);
+          if (unreviewedDelta !== 0) patchUnreviewedCount(unreviewedDelta);
+        }
+        return { previousData, previousSession };
+      },
+      onError: (_error, _vars, context) => {
+        if (context?.previousData !== undefined) {
+          queryClient.setQueryData(view.queryKey, context.previousData);
+        }
+        if (context?.previousSession !== undefined) {
+          queryClient.setQueryData(sessionQueryKey, context.previousSession);
+        }
+      },
+      onSettled: invalidateAfterBulk,
+    }),
+  );
+
+  const bulkUpdateCategory = useMutation(
+    orpc.transactions.bulkUpdateTransactionCategory.mutationOptions({
+      onMutate: async (vars) => {
+        await queryClient.cancelQueries({ queryKey: view.queryKey });
+        const previousData = queryClient.getQueryData<LedgerViewData>(
+          view.queryKey,
+        );
+        const category = vars.categoryId
+          ? (readCategories().find((c) => c.id === vars.categoryId) ?? null)
+          : null;
+        if (previousData) {
+          queryClient.setQueryData<LedgerViewData>(
+            view.queryKey,
+            patchTransactionsInView(previousData, vars.ids, (tx) => ({
+              ...tx,
+              categoryId: vars.categoryId,
+              category,
+            })),
+          );
+        }
+        return { previousData };
+      },
+      onError: (_error, _vars, context) => {
+        if (context?.previousData !== undefined) {
+          queryClient.setQueryData(view.queryKey, context.previousData);
+        }
+      },
+      onSettled: invalidateAfterBulk,
+    }),
+  );
+
+  const bulkUpdateMerchant = useMutation(
+    orpc.transactions.bulkUpdateTransactionMerchant.mutationOptions({
+      onMutate: async (vars) => {
+        await queryClient.cancelQueries({ queryKey: view.queryKey });
+        const previousData = queryClient.getQueryData<LedgerViewData>(
+          view.queryKey,
+        );
+        const merchant = vars.merchantId
+          ? (readMerchants().find((m) => m.id === vars.merchantId) ?? null)
+          : null;
+        const autoCategoryId = merchant?.recommendedCategoryId ?? null;
+        const autoCategory = autoCategoryId
+          ? (readCategories().find((c) => c.id === autoCategoryId) ?? null)
+          : null;
+        if (previousData) {
+          queryClient.setQueryData<LedgerViewData>(
+            view.queryKey,
+            patchTransactionsInView(previousData, vars.ids, (tx) => ({
+              ...tx,
+              merchantId: vars.merchantId,
+              merchant,
+              categoryId: autoCategoryId,
+              category: autoCategory,
+            })),
+          );
+        }
+        return { previousData };
+      },
+      onError: (_error, _vars, context) => {
+        if (context?.previousData !== undefined) {
+          queryClient.setQueryData(view.queryKey, context.previousData);
+        }
+      },
+      onSettled: invalidateAfterBulk,
+    }),
+  );
+
+  const bulkDeleteTransactions = useMutation(
+    orpc.transactions.bulkDeleteTransactions.mutationOptions({
+      onMutate: async (vars) => {
+        await queryClient.cancelQueries({ queryKey: view.queryKey });
+        const previousData = queryClient.getQueryData<LedgerViewData>(
+          view.queryKey,
+        );
+        if (previousData) {
+          queryClient.setQueryData<LedgerViewData>(
+            view.queryKey,
+            removeTransactionsFromViewData(previousData, vars.ids),
+          );
+        }
+        return { previousData };
+      },
+      onError: (_error, _vars, context) => {
+        if (context?.previousData !== undefined) {
+          queryClient.setQueryData(view.queryKey, context.previousData);
+        }
+      },
+      onSettled: invalidateAfterBulk,
+    }),
+  );
+
+  const isBulkPending =
+    bulkUpdateReviewed.isPending ||
+    bulkUpdateCategory.isPending ||
+    bulkUpdateMerchant.isPending ||
+    bulkDeleteTransactions.isPending;
+
   const isPending =
     updateCategory.isPending ||
     updateMerchant.isPending ||
     updateNotes.isPending ||
     toggleReviewed.isPending ||
     deleteTransaction.isPending ||
-    splitTransaction.isPending;
+    splitTransaction.isPending ||
+    isBulkPending;
 
   /**
    * The transaction currently in flight for each action, so a row can disable
@@ -295,6 +430,11 @@ export function useTransactionMutations(
     toggleReviewedAsync: toggleReviewed.mutateAsync,
     deleteTransaction: deleteTransaction.mutate,
     splitTransaction: splitTransaction.mutateAsync,
+    bulkUpdateReviewed: bulkUpdateReviewed.mutateAsync,
+    bulkUpdateCategory: bulkUpdateCategory.mutateAsync,
+    bulkUpdateMerchant: bulkUpdateMerchant.mutateAsync,
+    bulkDeleteTransactions: bulkDeleteTransactions.mutateAsync,
+    isBulkPending,
     isPending,
     pending,
   };

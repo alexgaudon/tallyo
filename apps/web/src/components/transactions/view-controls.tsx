@@ -9,7 +9,14 @@ import {
   Store,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { DateRange } from "react-day-picker";
 import DateRangePicker from "@/components/date-picker/date-range-picker";
 import { Badge } from "@/components/ui/badge";
@@ -130,6 +137,10 @@ interface ViewControlsProps {
   onViewChange?: (next: ViewSearch) => void;
   /** Full filtered result count, when the caller has already loaded the view. */
   resultCount?: number;
+  /** Contextual bulk action controls, shown while rows are selected. */
+  bulk?: ReactNode;
+  selectedCount?: number;
+  bulkLabel?: ReactNode;
 }
 
 /**
@@ -142,6 +153,9 @@ export function ViewControls({
   view,
   onViewChange,
   resultCount,
+  bulk,
+  selectedCount,
+  bulkLabel,
 }: ViewControlsProps = {}) {
   useHotkey(
     "/",
@@ -164,6 +178,9 @@ export function ViewControls({
         onUpdate={(updates) => onViewChange(updateViewSearch(view, updates))}
         onClear={() => onViewChange(clearedViewSearch(view))}
         resultCount={resultCount}
+        bulk={bulk}
+        selectedCount={selectedCount}
+        bulkLabel={bulkLabel}
       />
     );
   }
@@ -237,6 +254,9 @@ interface TransactionsToolbarProps {
   onUpdate: (updates: Partial<ViewSearch>) => void;
   onClear: () => void;
   resultCount?: number;
+  bulk?: ReactNode;
+  selectedCount?: number;
+  bulkLabel?: ReactNode;
 }
 
 /**
@@ -250,6 +270,9 @@ function TransactionsToolbar({
   onUpdate,
   onClear,
   resultCount,
+  bulk,
+  selectedCount,
+  bulkLabel,
 }: TransactionsToolbarProps) {
   const { data: session } = useSession();
   const outstandingCount = session?.meta?.unreviewedTransactionCount;
@@ -468,6 +491,9 @@ function TransactionsToolbar({
             </Button>
           ) : null
         }
+        bulk={bulk}
+        selectedCount={selectedCount}
+        bulkLabel={bulkLabel}
       />
       {chips.length > 0 ? (
         <div
