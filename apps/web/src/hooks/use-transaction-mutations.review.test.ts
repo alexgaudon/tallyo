@@ -32,6 +32,10 @@ vi.mock("@/utils/orpc", () => {
         toggleTransactionReviewed: transactionMutation("toggleReviewed"),
         deleteTransaction: transactionMutation("deleteTransaction"),
         splitTransaction: transactionMutation("splitTransaction"),
+        bulkUpdateTransactionReviewed: transactionMutation("bulkReviewed"),
+        bulkUpdateTransactionCategory: transactionMutation("bulkCategory"),
+        bulkUpdateTransactionMerchant: transactionMutation("bulkMerchant"),
+        bulkDeleteTransactions: transactionMutation("bulkDelete"),
       },
       categories: {
         getUserCategories: {
