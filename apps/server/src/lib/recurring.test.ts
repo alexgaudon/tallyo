@@ -4,6 +4,7 @@ import {
   nextOccurrence,
   nextOccurrences,
   occurrenceAt,
+  summarizeMonthlyEquivalent,
   summarizeProjectedRecurring,
   type RecurrenceSpec,
 } from "@/lib/recurring";
@@ -264,5 +265,233 @@ describe("computeCommittedRecurring", () => {
     );
     // Due today: already reflected in month-to-date actuals.
     expect(result).toEqual({ committedRemaining: 0, occurrenceCount: 0 });
+  });
+});
+
+function activeRule(
+  overrides: Partial<
+    RecurrenceSpec & {
+      amount: number;
+      isActive: boolean;
+      isAmountEstimated: boolean;
+    }
+  > = {},
+) {
+  return {
+    unit: "monthly" as const,
+    interval: 1,
+    anchorDate: "2026-11-15",
+    dayOfMonth: null,
+    endDate: null,
+    amount: 12000,
+    isActive: true,
+    isAmountEstimated: false,
+    ...overrides,
+  };
+}
+
+describe("summarizeMonthlyEquivalent", () => {
+  it("converts open-ended cadences and intervals to monthly equivalents", () => {
+    const cases: Array<{
+      unit: RecurrenceSpec["unit"];
+      interval: number;
+      anchorDate: string;
+      expected: number;
+    }> = [
+      {
+        unit: "weekly",
+        interval: 1,
+        anchorDate: "2026-12-11",
+        expected: 52000,
+      },
+      {
+        unit: "weekly",
+        interval: 2,
+        anchorDate: "2026-12-04",
+        expected: 26000,
+      },
+      {
+        unit: "weekly",
+        interval: 4,
+        anchorDate: "2026-11-20",
+        expected: 13000,
+      },
+      {
+        unit: "monthly",
+        interval: 1,
+        anchorDate: "2026-11-15",
+        expected: 12000,
+      },
+      {
+        unit: "monthly",
+        interval: 3,
+        anchorDate: "2026-10-15",
+        expected: 4000,
+      },
+      {
+        unit: "monthly",
+        interval: 6,
+        anchorDate: "2026-07-15",
+        expected: 2000,
+      },
+      { unit: "yearly", interval: 1, anchorDate: "2026-01-15", expected: 1000 },
+      { unit: "yearly", interval: 2, anchorDate: "2026-01-15", expected: 500 },
+    ];
+
+    for (const { expected, ...rule } of cases) {
+      const result = summarizeMonthlyEquivalent(
+        [activeRule({ ...rule, amount: 12000 })],
+        TODAY,
+      );
+      expect(result.monthlyEquivalent).toEqual({
+        income: expected,
+        outgoing: 0,
+        net: expected,
+        estimated: false,
+      });
+      expect(result.activeRuleCount).toBe(1);
+      expect(result.windowMonths).toBe(12);
+    }
+  });
+
+  it("keeps biweekly at 26/12 and two monthly rules separate", () => {
+    const biweekly = summarizeMonthlyEquivalent(
+      [
+        activeRule({
+          unit: "weekly",
+          interval: 2,
+          anchorDate: "2026-12-04",
+          amount: 12000,
+        }),
+      ],
+      TODAY,
+    );
+    // Twice-monthly would be 24/12 = 24000; biweekly is 26/12 = 26000.
+    expect(biweekly.monthlyEquivalent.income).toBe(26000);
+    expect(biweekly.monthlyEquivalent.income).not.toBe(24000);
+
+    const semimonthlyPair = summarizeMonthlyEquivalent(
+      [
+        activeRule({ anchorDate: "2026-11-15", amount: 5000 }),
+        activeRule({
+          anchorDate: "2026-11-30",
+          dayOfMonth: null,
+          amount: 5000,
+        }),
+      ],
+      TODAY,
+    );
+    expect(semimonthlyPair.activeRuleCount).toBe(2);
+    expect(semimonthlyPair.monthlyEquivalent.income).toBe(10000);
+  });
+
+  it("rounds each rule to whole cents symmetrically and keeps net additive", () => {
+    const single = summarizeMonthlyEquivalent(
+      [activeRule({ unit: "weekly", interval: 1, amount: 101 })],
+      TODAY,
+    );
+    // 101 * 52 / 12 = 437.666... -> 438 cents.
+    expect(single.monthlyEquivalent.income).toBe(438);
+    expect(single.monthlyEquivalent.net).toBe(438);
+
+    const negative = summarizeMonthlyEquivalent(
+      [activeRule({ unit: "weekly", interval: 1, amount: -101 })],
+      TODAY,
+    );
+    expect(negative.monthlyEquivalent.outgoing).toBe(438);
+    expect(negative.monthlyEquivalent.net).toBe(-438);
+
+    const twoRules = summarizeMonthlyEquivalent(
+      [
+        activeRule({ unit: "weekly", interval: 1, amount: 101 }),
+        activeRule({ unit: "weekly", interval: 1, amount: 101 }),
+      ],
+      TODAY,
+    );
+    // Each rule rounds to 438 before summing, so net is exactly
+    // income minus outgoing rather than a separately rounded 875.
+    expect(twoRules.monthlyEquivalent.income).toBe(876);
+    expect(twoRules.monthlyEquivalent.net).toBe(876);
+  });
+
+  it("excludes paused and ended rules, and averages future-start rules", () => {
+    const result = summarizeMonthlyEquivalent(
+      [
+        activeRule({
+          isActive: false,
+          amount: 10000,
+          isAmountEstimated: true,
+        }),
+        activeRule({
+          anchorDate: "2026-08-20",
+          endDate: "2026-11-30",
+          amount: 50000,
+          isAmountEstimated: true,
+        }),
+        activeRule({
+          anchorDate: "2027-06-15",
+          amount: 120000,
+          isAmountEstimated: true,
+        }),
+      ],
+      TODAY,
+    );
+
+    // Only the future-start rule is active. From Jun 15 through Dec 15 is 7
+    // occurrences inside the 12-month window: 120000 * 7 / 12 = 70000.
+    expect(result.activeRuleCount).toBe(1);
+    expect(result.monthlyEquivalent).toEqual({
+      income: 70000,
+      outgoing: 0,
+      net: 70000,
+      estimated: true,
+    });
+  });
+
+  it("prorates bounded schedules using the 12-month recurrence window", () => {
+    const result = summarizeMonthlyEquivalent(
+      [
+        activeRule({
+          anchorDate: "2026-10-20",
+          endDate: "2027-03-20",
+          amount: -120000,
+          isAmountEstimated: false,
+        }),
+      ],
+      TODAY,
+    );
+
+    // Occurrences inside [2026-12-17, 2027-12-16]: Dec 20, Jan 20, Feb 20,
+    // Mar 20 = 4; -120000 * 4 / 12 = -40000 -> outgoing 40000.
+    expect(result.activeRuleCount).toBe(1);
+    expect(result.monthlyEquivalent).toEqual({
+      income: 0,
+      outgoing: 40000,
+      net: -40000,
+      estimated: false,
+    });
+  });
+
+  it("flags variable amounts only from contributing rules", () => {
+    const onlyPausedEstimated = summarizeMonthlyEquivalent(
+      [
+        activeRule({ amount: 12000, isAmountEstimated: false }),
+        activeRule({ isActive: false, isAmountEstimated: true }),
+        activeRule({
+          anchorDate: "2026-08-20",
+          endDate: "2026-11-30",
+          isAmountEstimated: true,
+        }),
+      ],
+      TODAY,
+    );
+    expect(onlyPausedEstimated.monthlyEquivalent.estimated).toBe(false);
+
+    const activeEstimated = summarizeMonthlyEquivalent(
+      [activeRule({ amount: -12000, isAmountEstimated: true })],
+      TODAY,
+    );
+    expect(activeEstimated.monthlyEquivalent.estimated).toBe(true);
+    expect(activeEstimated.monthlyEquivalent.outgoing).toBe(12000);
   });
 });

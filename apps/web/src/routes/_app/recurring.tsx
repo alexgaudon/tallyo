@@ -9,6 +9,7 @@ import { PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
+  RecurringMonthlyOverview,
   RecurringOccurrences,
   RecurringSummary,
 } from "@/components/recurring/recurring-forecast";
@@ -126,6 +127,9 @@ function RouteComponent() {
       queryKey: orpc.recurring.upcoming.queryOptions().queryKey,
     });
     queryClient.invalidateQueries({
+      queryKey: orpc.recurring.overview.queryOptions().queryKey,
+    });
+    queryClient.invalidateQueries({
       queryKey: orpc.dashboard.getCanvasOverview.queryOptions().queryKey,
     });
   };
@@ -176,6 +180,7 @@ function RouteComponent() {
       />
 
       <div className={cn(pageContentWidth, "space-y-4 py-5 sm:py-6")}>
+        <RecurringMonthlyOverview />
         <RecurringSummary />
         <div
           role="group"

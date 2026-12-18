@@ -12,6 +12,115 @@ import { orpc } from "@/utils/orpc";
 const forecastOptions = () =>
   orpc.recurring.upcoming.queryOptions({ input: { days: 30 } });
 
+function RecurringMetricGrid({
+  metrics,
+  estimated,
+}: {
+  metrics: Array<{ label: string; amount?: number; net?: boolean }>;
+  estimated: boolean;
+}) {
+  const { data: session } = useSession();
+
+  return (
+    <dl className="grid gap-px overflow-hidden rounded-md bg-border/65 sm:grid-cols-3">
+      {metrics.map(({ label, amount, net }) => (
+        <div
+          key={label}
+          className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 bg-card px-1 py-2 sm:block sm:px-3"
+        >
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 text-right sm:mt-1 sm:text-left">
+            {amount === undefined ? (
+              <span aria-label="Unavailable">—</span>
+            ) : (
+              <span className="inline-flex flex-wrap items-baseline justify-end gap-1 sm:justify-start">
+                {estimated ? (
+                  <span
+                    className="text-xs text-muted-foreground"
+                    aria-label="Includes estimated amounts"
+                  >
+                    ≈
+                  </span>
+                ) : null}
+                <CurrencyAmount
+                  amount={amount}
+                  showColor={
+                    net && !session?.settings?.isPrivacyMode && amount !== 0
+                  }
+                  className="whitespace-normal wrap-anywhere text-xl font-semibold tabular-nums sm:text-2xl"
+                />
+              </span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * Monthly-equivalent overview from active rules, separate from the selected
+ * date-range unpaid forecast below. The server computes it with the recurring
+ * engine and a documented 12-month averaging window for bounded schedules.
+ */
+export function RecurringMonthlyOverview() {
+  const { data, isPending } = useQuery(orpc.recurring.overview.queryOptions());
+  const overview = data?.monthlyEquivalent;
+  const metrics = [
+    { label: "Monthly income", amount: overview?.income },
+    { label: "Monthly outgoing", amount: overview?.outgoing },
+    { label: "Monthly net", amount: overview?.net, net: true },
+  ];
+  const activeRuleCount = data?.activeRuleCount;
+
+  return (
+    <Panel
+      variant="dashboard"
+      title="Monthly equivalent"
+      className="gap-2 py-3 sm:py-3"
+      description="Estimated average per month from active rules, kept separate from the selected-date forecast."
+      actions={
+        data ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+              {activeRuleCount}{" "}
+              {activeRuleCount === 1 ? "active rule" : "active rules"}
+            </span>
+            {overview?.estimated ? (
+              <span
+                className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary"
+                title="At least one contributing rule has a variable amount"
+              >
+                ≈ Includes estimates
+              </span>
+            ) : null}
+          </div>
+        ) : undefined
+      }
+    >
+      <RecurringMetricGrid
+        metrics={metrics}
+        estimated={overview?.estimated ?? false}
+      />
+      <p className="text-xs text-muted-foreground">
+        {overview ? (
+          <>
+            Excludes paused and ended rules. Open-ended rules use their cadence
+            (weekly 52/12, biweekly 26/12, quarterly 4/12, yearly 1/12);
+            future-start or ending rules average occurrences over the next{" "}
+            {data?.windowMonths ?? 12} months. Two monthly rules count
+            separately.
+          </>
+        ) : isPending ? (
+          "Loading monthly equivalent…"
+        ) : (
+          "Couldn’t load the monthly equivalent."
+        )}
+      </p>
+    </Panel>
+  );
+}
+
 export function RecurringSummary() {
   const { data, isPending } = useQuery(forecastOptions());
   const { data: session } = useSession();

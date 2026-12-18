@@ -6,6 +6,7 @@ import {
   getDaysInMonth,
   setDate,
   startOfMonth,
+  subDays,
 } from "date-fns";
 
 /**
@@ -39,6 +40,28 @@ export interface Occurrence {
   index: number;
 }
 
+export interface MonthlyEquivalentSummary {
+  /**
+   * Active rules with at least one occurrence today or later. Paused rules and
+   * rules whose end date has passed are excluded.
+   */
+  activeRuleCount: number;
+  /**
+   * Signed-cent monthly equivalents. Each rule's contribution is rounded to
+   * whole cents before summing so totals are additive and `net` is exactly
+   * `income - outgoing`. `estimated` is true when any contributing rule has a
+   * variable amount (`isAmountEstimated`).
+   */
+  monthlyEquivalent: {
+    income: number;
+    outgoing: number;
+    net: number;
+    estimated: boolean;
+  };
+  /** Averaging window used for future-start and bounded rules, in months. */
+  windowMonths: number;
+}
+
 /** Cash still expected inside the selected horizon, before the display cap. */
 export function summarizeProjectedRecurring(
   items: ReadonlyArray<{
@@ -62,6 +85,13 @@ export function summarizeProjectedRecurring(
 /** Hard caps so a pathological rule can never loop the request. */
 const MAX_OCCURRENCES = 200;
 const MAX_ITERATIONS = 5_000;
+
+/**
+ * Future-start and bounded rules are averaged over the next 12 calendar
+ * months: occurrences in `[today, today + 12 months)` divided by 12. Open-ended
+ * rules that already started use their exact cadence instead.
+ */
+export const MONTHLY_EQUIVALENT_WINDOW_MONTHS = 12;
 
 /** Parses `yyyy-MM-dd` into a local-midnight date, the app's day convention. */
 function parseDay(iso: string): Date {
@@ -223,4 +253,100 @@ export function computeCommittedRecurring(
   }
 
   return { committedRemaining, occurrenceCount };
+}
+
+/**
+ * Rounds a raw cent amount symmetrically (half away from zero) so positive
+ * income and negative outgoing magnitudes never round in opposite directions.
+ */
+function roundCents(value: number): number {
+  const rounded = Math.sign(value) * Math.round(Math.abs(value));
+  return rounded === 0 ? 0 : rounded;
+}
+
+/**
+ * Estimated monthly-equivalent cash flow from active rules, kept separate from
+ * any selected-date unpaid forecast.
+ *
+ * Open-ended rules that already started use their cadence directly:
+ * weekly × 52/12 (÷ interval, so biweekly is 26/12), monthly × 12/12 (so
+ * quarterly monthly/3 is 4/12 and monthly/6 is 2/12), yearly × 1/12.
+ *
+ * A genuine semimonthly cadence has no schema unit; two monthly rules
+ * contribute separately. A biweekly rule stays 26/12 rather than being
+ * treated as twice monthly.
+ *
+ * Future-start rules, rules with an end date inside the window, and other
+ * bounded schedules are derived with `nextOccurrences` over the documented
+ * 12-month window `[today, today + 12 months)` and divided by 12. Each rule's
+ * contribution is rounded to whole cents before summing.
+ *
+ * Paused rules and rules whose end date has passed are excluded from both the
+ * active count and the amounts.
+ */
+export function summarizeMonthlyEquivalent(
+  rules: ReadonlyArray<
+    RecurrenceSpec & {
+      amount: number;
+      isActive: boolean;
+      isAmountEstimated: boolean;
+    }
+  >,
+  today: string = format(new Date(), "yyyy-MM-dd"),
+): MonthlyEquivalentSummary {
+  const todayDate = parseDay(today);
+  const windowEnd = toDay(
+    subDays(addMonths(todayDate, MONTHLY_EQUIVALENT_WINDOW_MONTHS), 1),
+  );
+
+  let activeRuleCount = 0;
+  let income = 0;
+  let outgoing = 0;
+  let estimated = false;
+
+  for (const rule of rules) {
+    if (!rule.isActive) continue;
+    const spec: RecurrenceSpec = {
+      unit: rule.unit,
+      interval: rule.interval,
+      anchorDate: rule.anchorDate,
+      dayOfMonth: rule.dayOfMonth,
+      endDate: rule.endDate,
+    };
+
+    // Ended rules have no next occurrence; what remains is active.
+    if (!nextOccurrence(spec, today)) continue;
+    activeRuleCount += 1;
+
+    const coversWholeWindow =
+      rule.anchorDate <= today && (!rule.endDate || rule.endDate >= windowEnd);
+
+    let rawCents: number;
+    if (coversWholeWindow) {
+      const perYear =
+        rule.unit === "weekly" ? 52 : rule.unit === "monthly" ? 12 : 1;
+      rawCents = (rule.amount * perYear) / (12 * rule.interval);
+    } else {
+      const occurrences = nextOccurrences(spec, today, windowEnd);
+      if (occurrences.length === 0) continue;
+      rawCents =
+        (rule.amount * occurrences.length) / MONTHLY_EQUIVALENT_WINDOW_MONTHS;
+    }
+
+    const cents = roundCents(rawCents);
+    if (rule.amount > 0) income += cents;
+    else outgoing -= cents;
+    estimated ||= rule.isAmountEstimated;
+  }
+
+  return {
+    activeRuleCount,
+    monthlyEquivalent: {
+      income,
+      outgoing,
+      net: income - outgoing,
+      estimated,
+    },
+    windowMonths: MONTHLY_EQUIVALENT_WINDOW_MONTHS,
+  };
 }

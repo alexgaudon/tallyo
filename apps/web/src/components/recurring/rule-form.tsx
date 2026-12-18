@@ -104,6 +104,9 @@ function invalidateRecurring() {
     queryKey: orpc.recurring.upcoming.queryOptions().queryKey,
   });
   queryClient.invalidateQueries({
+    queryKey: orpc.recurring.overview.queryOptions().queryKey,
+  });
+  queryClient.invalidateQueries({
     queryKey: orpc.dashboard.getCanvasOverview.queryOptions().queryKey,
   });
 }

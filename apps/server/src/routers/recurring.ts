@@ -8,6 +8,7 @@ import {
   nextOccurrence,
   nextOccurrences,
   type RecurrenceSpec,
+  summarizeMonthlyEquivalent,
   summarizeProjectedRecurring,
 } from "@/lib/recurring";
 import { protectedProcedure } from "../lib/orpc";
@@ -215,6 +216,25 @@ export const recurringRouter = {
       }
       return { success: true };
     }),
+
+  /**
+   * Estimated monthly-equivalent overview from active rules, separate from the
+   * selected-date unpaid forecast. Paused and ended rules are excluded.
+   */
+  overview: protectedProcedure.handler(async ({ context }) => {
+    const today = format(new Date(), "yyyy-MM-dd");
+    const rules = await db
+      .select()
+      .from(recurringRule)
+      .where(
+        and(
+          eq(recurringRule.userId, context.session.user.id),
+          eq(recurringRule.isActive, true),
+        ),
+      );
+
+    return summarizeMonthlyEquivalent(rules, today);
+  }),
 
   /**
    * Projected occurrences for the dashboard: everything due from a short grace
