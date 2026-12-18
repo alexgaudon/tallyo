@@ -21,6 +21,11 @@ vi.mock("@/utils/orpc", () => {
             queryKey: ["transactions", "getView", options?.input],
           }),
         },
+        getViewSummary: {
+          queryOptions: (options?: { input?: unknown }) => ({
+            queryKey: ["transactions", "getViewSummary", options?.input],
+          }),
+        },
         updateTransactionCategory: transactionMutation("updateCategory"),
         updateTransactionMerchant: transactionMutation("updateMerchant"),
         updateTransactionNotes: transactionMutation("updateNotes"),
