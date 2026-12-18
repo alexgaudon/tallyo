@@ -100,3 +100,142 @@ export function occurrenceStatusLabel(
   if (status === "recorded") return "Recorded";
   return "Expected";
 }
+
+export type RecurringRuleStatus = "active" | "paused" | "ended";
+
+export type RecurringRuleTypeFilter = "all" | "income" | "expense";
+
+export type RecurringRuleStatusFilter = "all" | "active" | "paused";
+
+export type RecurringRuleSortKey =
+  | "nextOccurrence"
+  | "name"
+  | "amount"
+  | "frequency";
+
+export type SortDirection = "asc" | "desc";
+
+export interface RecurringRuleFilters {
+  type: RecurringRuleTypeFilter;
+  status: RecurringRuleStatusFilter;
+  sort: RecurringRuleSortKey;
+  direction: SortDirection;
+}
+
+export const DEFAULT_RECURRING_RULE_FILTERS: RecurringRuleFilters = {
+  type: "all",
+  status: "all",
+  sort: "nextOccurrence",
+  direction: "asc",
+};
+
+/** Default direction when a sort column is first selected. */
+export const DEFAULT_RECURRING_SORT_DIRECTIONS: Record<
+  RecurringRuleSortKey,
+  SortDirection
+> = {
+  nextOccurrence: "asc",
+  name: "asc",
+  amount: "desc",
+  frequency: "desc",
+};
+
+export function recurringRuleStatus(
+  rule: Pick<RecurringRule, "isActive" | "nextOccurrenceDate">,
+): RecurringRuleStatus {
+  if (!rule.isActive) return "paused";
+  if (!rule.nextOccurrenceDate) return "ended";
+  return "active";
+}
+
+export function recurringRuleStatusLabel(status: RecurringRuleStatus): string {
+  if (status === "ended") return "Ended";
+  if (status === "paused") return "Paused";
+  return "Active";
+}
+
+/** Cadence normalized to occurrences per year, including the interval. */
+export function cadenceOccurrencesPerYear(
+  unit: RecurringRule["unit"],
+  interval: number,
+): number {
+  const perYear = unit === "weekly" ? 52 : unit === "monthly" ? 12 : 1;
+  return perYear / Math.max(1, interval);
+}
+
+function compareNullableDate(
+  a: string | null,
+  b: string | null,
+  direction: SortDirection,
+): number {
+  if (a === b) return 0;
+  // Ended rules have no next occurrence and always sort after dated rules.
+  if (!a) return 1;
+  if (!b) return -1;
+  const comparison = a < b ? -1 : 1;
+  return direction === "asc" ? comparison : -comparison;
+}
+
+function compareRuleNames(a: RecurringRule, b: RecurringRule): number {
+  return a.name.localeCompare(b.name);
+}
+
+/**
+ * Filters and sorts recurring rules for the management table.
+ *
+ * - Type filters by signed amount; status filters follow the Active/Paused
+ *   badge (ended rules only appear under "all statuses").
+ * - Ended rules always sort after non-ended rules, including when the next
+ *   date is sorted descending.
+ * - Ties fall back to next occurrence ascending (ended last), name, then id,
+ *   so equal values never shuffle between renders.
+ */
+export function filterAndSortRecurringRules(
+  rules: readonly RecurringRule[],
+  filters: Partial<RecurringRuleFilters> = {},
+): RecurringRule[] {
+  const type = filters.type ?? "all";
+  const status = filters.status ?? "all";
+  const sort = filters.sort ?? "nextOccurrence";
+  const direction =
+    filters.direction ?? DEFAULT_RECURRING_SORT_DIRECTIONS[sort];
+
+  const filtered = rules.filter((rule) => {
+    if (type === "income" && rule.amount <= 0) return false;
+    if (type === "expense" && rule.amount >= 0) return false;
+    if (status === "all") return true;
+    return recurringRuleStatus(rule) === status;
+  });
+
+  return [...filtered].sort((a, b) => {
+    const aEnded = !a.nextOccurrenceDate;
+    const bEnded = !b.nextOccurrenceDate;
+    if (aEnded !== bEnded) return aEnded ? 1 : -1;
+
+    let primary = 0;
+    if (sort === "nextOccurrence") {
+      primary = compareNullableDate(
+        a.nextOccurrenceDate,
+        b.nextOccurrenceDate,
+        direction,
+      );
+    } else if (sort === "name") {
+      primary =
+        direction === "asc" ? compareRuleNames(a, b) : compareRuleNames(b, a);
+    } else if (sort === "amount") {
+      primary = direction === "asc" ? a.amount - b.amount : b.amount - a.amount;
+    } else {
+      const aFrequency = cadenceOccurrencesPerYear(a.unit, a.interval);
+      const bFrequency = cadenceOccurrencesPerYear(b.unit, b.interval);
+      primary =
+        direction === "asc" ? aFrequency - bFrequency : bFrequency - aFrequency;
+    }
+    if (primary !== 0) return primary;
+
+    return (
+      compareNullableDate(a.nextOccurrenceDate, b.nextOccurrenceDate, "asc") ||
+      compareRuleNames(a, b) ||
+      a.id.localeCompare(b.id)
+    );
+  });
+}

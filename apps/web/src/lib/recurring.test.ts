@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  cadenceOccurrencesPerYear,
+  filterAndSortRecurringRules,
   FORECAST_HORIZON_OPTIONS,
   groupOccurrencesByDate,
   occurrenceStatusLabel,
   occurrenceTypeLabel,
+  recurringRuleStatus,
+  recurringRuleStatusLabel,
+  type RecurringRule,
 } from "@/lib/recurring";
 
 describe("forecast horizon options", () => {
@@ -51,5 +56,235 @@ describe("occurrence labels", () => {
     expect(occurrenceStatusLabel("projected")).toBe("Expected");
     expect(occurrenceStatusLabel("recorded")).toBe("Recorded");
     expect(occurrenceStatusLabel("overdue")).toBe("Overdue");
+  });
+});
+
+function rule(
+  overrides: Partial<RecurringRule> & {
+    id: string;
+    name: string;
+    amount: number;
+  },
+): RecurringRule {
+  return {
+    unit: "monthly",
+    interval: 1,
+    anchorDate: "2026-11-15",
+    dayOfMonth: null,
+    endDate: null,
+    isAmountEstimated: false,
+    isActive: true,
+    merchantId: null,
+    categoryId: null,
+    merchantName: null,
+    categoryName: null,
+    categoryIcon: null,
+    nextOccurrenceDate: "2026-12-20",
+    ...overrides,
+  } as RecurringRule;
+}
+
+describe("recurring rule status", () => {
+  it("distinguishes active, paused and ended schedules", () => {
+    expect(
+      recurringRuleStatus({ isActive: true, nextOccurrenceDate: "2026-12-20" }),
+    ).toBe("active");
+    expect(
+      recurringRuleStatus({
+        isActive: false,
+        nextOccurrenceDate: "2026-12-20",
+      }),
+    ).toBe("paused");
+    expect(
+      recurringRuleStatus({ isActive: true, nextOccurrenceDate: null }),
+    ).toBe("ended");
+    expect(recurringRuleStatusLabel("active")).toBe("Active");
+    expect(recurringRuleStatusLabel("paused")).toBe("Paused");
+    expect(recurringRuleStatusLabel("ended")).toBe("Ended");
+  });
+});
+
+describe("filterAndSortRecurringRules", () => {
+  const rules = [
+    rule({
+      id: "rent",
+      name: "Rent",
+      amount: -140000,
+      nextOccurrenceDate: "2026-12-20",
+      unit: "monthly",
+      interval: 1,
+    }),
+    rule({
+      id: "paycheck",
+      name: "Paycheck",
+      amount: 250000,
+      nextOccurrenceDate: "2026-12-18",
+      unit: "weekly",
+      interval: 2,
+    }),
+    rule({
+      id: "gym",
+      name: "Gym",
+      amount: -4500,
+      nextOccurrenceDate: "2026-12-19",
+      isActive: false,
+      unit: "monthly",
+      interval: 1,
+    }),
+    rule({
+      id: "water",
+      name: "Water",
+      amount: -9000,
+      nextOccurrenceDate: "2027-01-10",
+      unit: "monthly",
+      interval: 3,
+    }),
+    rule({
+      id: "ended",
+      name: "Aaa ended",
+      amount: 999999,
+      nextOccurrenceDate: null,
+      unit: "weekly",
+      interval: 1,
+    }),
+  ];
+
+  it("filters by income and expense using the signed amount", () => {
+    expect(
+      filterAndSortRecurringRules(rules, { type: "income" }).map((r) => r.id),
+    ).toEqual(["paycheck", "ended"]);
+    expect(
+      filterAndSortRecurringRules(rules, { type: "expense", sort: "name" }).map(
+        (r) => r.id,
+      ),
+    ).toEqual(["gym", "rent", "water"]);
+  });
+
+  it("filters active and paused schedules, leaving ended rules in all", () => {
+    expect(
+      filterAndSortRecurringRules(rules, {
+        status: "active",
+        sort: "name",
+      }).map((r) => r.id),
+    ).toEqual(["paycheck", "rent", "water"]);
+    expect(
+      filterAndSortRecurringRules(rules, {
+        status: "paused",
+        sort: "name",
+      }).map((r) => r.id),
+    ).toEqual(["gym"]);
+    expect(filterAndSortRecurringRules(rules, { status: "all" })).toHaveLength(
+      5,
+    );
+  });
+
+  it("sorts by next occurrence with ended rules last in either direction", () => {
+    expect(
+      filterAndSortRecurringRules(rules, {
+        sort: "nextOccurrence",
+        direction: "asc",
+      }).map((r) => r.id),
+    ).toEqual(["paycheck", "gym", "rent", "water", "ended"]);
+    expect(
+      filterAndSortRecurringRules(rules, {
+        sort: "nextOccurrence",
+        direction: "desc",
+      }).map((r) => r.id),
+    ).toEqual(["water", "rent", "gym", "paycheck", "ended"]);
+  });
+
+  it("sorts by name in both directions and keeps ended rules last", () => {
+    expect(
+      filterAndSortRecurringRules(rules, {
+        sort: "name",
+        direction: "asc",
+      }).map((r) => r.id),
+    ).toEqual(["gym", "paycheck", "rent", "water", "ended"]);
+    expect(
+      filterAndSortRecurringRules(rules, {
+        sort: "name",
+        direction: "desc",
+      }).map((r) => r.id),
+    ).toEqual(["water", "rent", "paycheck", "gym", "ended"]);
+  });
+
+  it("sorts signed amounts and keeps ended rules out of the amount order", () => {
+    expect(
+      filterAndSortRecurringRules(rules, {
+        sort: "amount",
+        direction: "asc",
+      }).map((r) => r.id),
+    ).toEqual(["rent", "water", "gym", "paycheck", "ended"]);
+    expect(
+      filterAndSortRecurringRules(rules, {
+        sort: "amount",
+        direction: "desc",
+      }).map((r) => r.id),
+    ).toEqual(["paycheck", "gym", "water", "rent", "ended"]);
+  });
+
+  it("sorts frequency including intervals with stable name/id tie-breaks", () => {
+    expect(cadenceOccurrencesPerYear("weekly", 1)).toBe(52);
+    expect(cadenceOccurrencesPerYear("weekly", 2)).toBe(26);
+    expect(cadenceOccurrencesPerYear("monthly", 3)).toBe(4);
+    expect(cadenceOccurrencesPerYear("yearly", 1)).toBe(1);
+
+    const cadences = [
+      rule({ id: "yearly", name: "Yearly", amount: 1, unit: "yearly" }),
+      rule({
+        id: "quarterly",
+        name: "Quarterly",
+        amount: 1,
+        unit: "monthly",
+        interval: 3,
+      }),
+      rule({ id: "monthly-b", name: "Bravo", amount: 1, unit: "monthly" }),
+      rule({ id: "monthly-a", name: "Alpha", amount: 1, unit: "monthly" }),
+      rule({
+        id: "biweekly",
+        name: "Biweekly",
+        amount: 1,
+        unit: "weekly",
+        interval: 2,
+      }),
+      rule({ id: "weekly", name: "Weekly", amount: 1, unit: "weekly" }),
+    ];
+
+    expect(
+      filterAndSortRecurringRules(cadences, {
+        sort: "frequency",
+        direction: "desc",
+      }).map((r) => r.id),
+    ).toEqual([
+      "weekly",
+      "biweekly",
+      "monthly-a",
+      "monthly-b",
+      "quarterly",
+      "yearly",
+    ]);
+    expect(
+      filterAndSortRecurringRules(cadences, {
+        sort: "frequency",
+        direction: "asc",
+      }).map((r) => r.id),
+    ).toEqual([
+      "yearly",
+      "quarterly",
+      "monthly-a",
+      "monthly-b",
+      "biweekly",
+      "weekly",
+    ]);
+  });
+
+  it("uses deterministic id tie-breaks when all visible fields match", () => {
+    const ties = [
+      rule({ id: "b", name: "Same", amount: 100 }),
+      rule({ id: "a", name: "Same", amount: 100 }),
+    ];
+    expect(
+      filterAndSortRecurringRules(ties, { sort: "name" }).map((r) => r.id),
+    ).toEqual(["a", "b"]);
   });
 });

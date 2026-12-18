@@ -4,29 +4,16 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { format, parseISO } from "date-fns";
-import { PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   RecurringMonthlyOverview,
   RecurringOccurrences,
 } from "@/components/recurring/recurring-forecast";
-import { RuleTransactionsPopover } from "@/components/recurring/rule-transactions-popover";
 import { RuleForm } from "@/components/recurring/rule-form";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { RecurringRulesTable } from "@/components/recurring/recurring-rules-table";
 import { Button } from "@/components/ui/button";
-import { CurrencyAmount } from "@/components/ui/currency-amount";
 import {
   Dialog,
   DialogContent,
@@ -34,14 +21,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EmptyState } from "@/components/ui/empty-state";
 import { pageContentWidth, PageHeader } from "@/components/layout/page-header";
-import { Panel } from "@/components/ui/panel";
 import {
-  cadenceLabel,
   cadenceValue,
-  occurrenceCountdown,
+  DEFAULT_RECURRING_RULE_FILTERS,
+  DEFAULT_RECURRING_SORT_DIRECTIONS,
   type RecurringRule,
+  type RecurringRuleFilters,
+  type RecurringRuleSortKey,
 } from "@/lib/recurring";
 import { cn } from "@/lib/utils";
 import { z } from "zod";
@@ -88,13 +75,9 @@ function RouteComponent() {
     search.newRule || search.rule ? "Rules" : "Upcoming",
   );
   const view = search.rule ? "Rules" : selectedView;
-  const [ruleType, setRuleType] = useState("all");
-  const visibleRules =
-    ruleType === "all"
-      ? rules
-      : rules.filter((rule) =>
-          ruleType === "income" ? rule.amount > 0 : rule.amount < 0,
-        );
+  const [ruleFilters, setRuleFilters] = useState<RecurringRuleFilters>(
+    DEFAULT_RECURRING_RULE_FILTERS,
+  );
 
   useEffect(() => {
     if (!search.rule) return;
@@ -165,6 +148,22 @@ function RouteComponent() {
     }
   };
 
+  const handleSortHeader = (field: RecurringRuleSortKey) => {
+    setRuleFilters((current) => {
+      if (current.sort === field) {
+        return {
+          ...current,
+          direction: current.direction === "asc" ? "desc" : "asc",
+        };
+      }
+      return {
+        ...current,
+        sort: field,
+        direction: DEFAULT_RECURRING_SORT_DIRECTIONS[field],
+      };
+    });
+  };
+
   const handleToggle = async (rule: RecurringRule) => {
     try {
       await toggleRule({ id: rule.id, isActive: !rule.isActive });
@@ -226,74 +225,19 @@ function RouteComponent() {
         {view === "Upcoming" ? (
           <RecurringOccurrences />
         ) : (
-          <Panel
-            variant="dashboard"
-            title="Recurring rules"
-            className="gap-2"
-            actions={
-              rules.length > 0 && (
-                <select
-                  aria-label="Filter by rule type"
-                  value={ruleType}
-                  onChange={(event) => setRuleType(event.target.value)}
-                  className="min-h-9 rounded-md border border-border bg-card px-2 text-sm text-foreground"
-                >
-                  <option value="all">All types</option>
-                  <option value="income">Income</option>
-                  <option value="outgoing">Outgoing</option>
-                </select>
-              )
-            }
-          >
-            {isLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading rules...
-              </p>
-            ) : rules.length === 0 ? (
-              <EmptyState
-                icon={
-                  <RepeatIcon className="h-10 w-10 text-muted-foreground" />
-                }
-                title="No recurring rules yet"
-                description={
-                  hasPrefill
-                    ? "The prefilled rule below is ready to review."
-                    : "Create a rule for rent, subscriptions, or paychecks to see what's coming up on the dashboard."
-                }
-                bordered={false}
-              />
-            ) : visibleRules.length === 0 ? (
-              <p className="py-4 text-sm text-muted-foreground">
-                No rules of this type.
-              </p>
-            ) : (
-              <div className="divide-y divide-border/65">
-                <div
-                  className={cn(
-                    "hidden gap-x-3 px-2 py-2 text-xs font-medium text-muted-foreground lg:grid",
-                    RULE_ROW_COLUMNS,
-                  )}
-                >
-                  <span>Name</span>
-                  <span>Frequency</span>
-                  <span>Next date</span>
-                  <span className="text-right">Amount</span>
-                  <span className="text-right">Status and actions</span>
-                </div>
-                {visibleRules.map((rule) => (
-                  <RuleRow
-                    key={rule.id}
-                    rule={rule}
-                    highlighted={search.rule === rule.id}
-                    isDeleting={isDeleting}
-                    onToggle={() => handleToggle(rule)}
-                    onEdit={() => setEditRuleId(rule.id)}
-                    onDelete={() => handleDelete(rule.id)}
-                  />
-                ))}
-              </div>
-            )}
-          </Panel>
+          <RecurringRulesTable
+            rules={rules}
+            isLoading={isLoading}
+            hasPrefill={hasPrefill}
+            highlightedRuleId={search.rule ?? null}
+            isDeleting={isDeleting}
+            filters={ruleFilters}
+            onFiltersChange={setRuleFilters}
+            onSortHeader={handleSortHeader}
+            onToggle={handleToggle}
+            onEdit={(rule) => setEditRuleId(rule.id)}
+            onDelete={(rule) => handleDelete(rule.id)}
+          />
         )}
       </div>
 
@@ -329,142 +273,6 @@ function RouteComponent() {
           ) : null}
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-const RULE_ROW_COLUMNS =
-  "grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_7rem_9rem_7rem_13rem]";
-
-function RuleRow({
-  rule,
-  highlighted,
-  isDeleting,
-  onToggle,
-  onEdit,
-  onDelete,
-}: {
-  rule: RecurringRule;
-  highlighted: boolean;
-  isDeleting: boolean;
-  onToggle: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div
-      id={`recurring-rule-${rule.id}`}
-      className={cn(
-        "grid scroll-mt-20 items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors hover:bg-muted/40",
-        RULE_ROW_COLUMNS,
-        !rule.isActive && "opacity-60",
-        highlighted && "bg-primary/5 ring-1 ring-primary/30",
-      )}
-    >
-      {/* Name + merchant/category */}
-      <div className="col-start-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="wrap-anywhere text-sm font-medium text-foreground">
-            {rule.name}
-          </span>
-          {rule.isAmountEstimated ? (
-            <span
-              className="text-xs text-muted-foreground"
-              title="Amount varies; forecasts treat it as an estimate"
-            >
-              ≈
-            </span>
-          ) : null}
-        </div>
-        <div className="mt-0.5 truncate text-xs text-muted-foreground">
-          {rule.merchantName ?? rule.categoryName ?? "No merchant or category"}
-        </div>
-      </div>
-
-      {/* Cadence */}
-      <div className="col-start-1 row-start-2 text-xs text-muted-foreground lg:col-auto lg:row-auto">
-        {cadenceLabel(rule.unit, rule.interval)}
-      </div>
-
-      {/* Next occurrence */}
-      <div className="col-start-2 row-start-2 min-w-0 text-right lg:col-auto lg:row-auto lg:text-left">
-        {rule.nextOccurrenceDate ? (
-          <span className="text-xs text-muted-foreground">
-            {format(parseISO(rule.nextOccurrenceDate), "MMM d")}
-            <span className="ml-1.5 text-foreground/70">
-              {occurrenceCountdown(rule.nextOccurrenceDate)}
-            </span>
-          </span>
-        ) : (
-          <span className="text-xs text-muted-foreground">Ended</span>
-        )}
-      </div>
-
-      {/* Amount */}
-      <div className="col-start-2 row-start-1 justify-self-end lg:col-auto lg:row-auto">
-        <CurrencyAmount
-          amount={rule.amount}
-          className="text-sm font-semibold"
-        />
-      </div>
-
-      {/* Active toggle + actions */}
-      <div className="col-span-2 row-start-3 flex flex-wrap items-center justify-end gap-1 lg:col-span-1 lg:row-auto">
-        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={rule.isActive}
-            onChange={onToggle}
-            className="size-4 accent-primary"
-            aria-label={rule.isActive ? "Pause rule" : "Reactivate rule"}
-          />
-          {rule.isActive ? "Active" : "Paused"}
-        </label>
-
-        {/* Drill-down: matching transactions. Rules without a merchant or
-            category have nothing to match against, so no dead control. */}
-        {rule.merchantId || rule.categoryId ? (
-          <RuleTransactionsPopover rule={rule} />
-        ) : null}
-
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-9 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-          onClick={onEdit}
-          aria-label={`Edit ${rule.name}`}
-        >
-          <PencilIcon className="size-4" />
-        </Button>
-
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9 text-muted-foreground hover:text-expense"
-              aria-label={`Delete ${rule.name}`}
-            >
-              <Trash2Icon className="size-4" />
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete Recurring Rule</AlertDialogTitle>
-            </AlertDialogHeader>
-            <AlertDialogDescription>
-              This removes the forecast for "{rule.name}". No transactions are
-              affected.
-            </AlertDialogDescription>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={onDelete} disabled={isDeleting}>
-                Delete
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
     </div>
   );
 }
