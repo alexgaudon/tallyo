@@ -28,8 +28,15 @@ export interface UseRecordDrawerUrlResult {
    * Dismiss the drawer by removing only its parameter. Defaults to replace so
    * clicking Close does not leave a shadow history entry that reopens it on
    * Back; browser Back still closes a drawer that was opened from a row.
+   *
+   * Pass `ignoreBlocker` only for an authorized post-save dismiss (the draft
+   * was just committed); normal Cancel/Escape paths must leave the dirty
+   * navigation blocker armed.
    */
-  closeRecord: (options?: { replace?: boolean }) => void;
+  closeRecord: (options?: {
+    replace?: boolean;
+    ignoreBlocker?: boolean;
+  }) => void;
   /**
    * Adapter for `RecordDrawer`'s controlled `onOpenChange`. Opening is always
    * driven by `openRecord` because a drawer needs a selected record.
@@ -56,13 +63,17 @@ export function useRecordDrawerUrl({
   );
 
   const update = useCallback(
-    (nextId: string | null, replace: boolean) => {
+    (
+      nextId: string | null,
+      options: { replace?: boolean; ignoreBlocker?: boolean },
+    ) => {
       void navigate({
         to: location.pathname,
         search: (prev: RecordDrawerSearch) =>
           withRecordParam(prev, param, nextId),
-        replace,
+        replace: options.replace ?? false,
         resetScroll: false,
+        ...(options.ignoreBlocker ? { ignoreBlocker: true } : {}),
       } as never);
     },
     [location.pathname, navigate, param],
@@ -70,14 +81,17 @@ export function useRecordDrawerUrl({
 
   const openRecord = useCallback(
     (nextId: string, options?: { replace?: boolean }) => {
-      update(nextId, options?.replace ?? false);
+      update(nextId, { replace: options?.replace ?? false });
     },
     [update],
   );
 
   const closeRecord = useCallback(
-    (options?: { replace?: boolean }) => {
-      update(null, options?.replace ?? true);
+    (options?: { replace?: boolean; ignoreBlocker?: boolean }) => {
+      update(null, {
+        replace: options?.replace ?? true,
+        ignoreBlocker: options?.ignoreBlocker,
+      });
     },
     [update],
   );
