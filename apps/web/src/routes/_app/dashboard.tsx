@@ -15,7 +15,6 @@ import { MerchantStats } from "@/components/dashboard/merchant-stats";
 import { MonthlyTrend } from "@/components/dashboard/monthly-trend";
 import { PaydayPill } from "@/components/dashboard/payday-pill";
 import { SpendCalendar } from "@/components/dashboard/spend-calendar";
-import { PeriodInsights } from "@/components/dashboard/period-insights";
 import { Stats } from "@/components/dashboard/stats";
 import { TransactionStats } from "@/components/dashboard/transaction-stats";
 import { UnreviewedTransactionsBanner } from "@/components/dashboard/unreviewed-transactions-banner";
@@ -28,6 +27,7 @@ import { ChartFrame } from "@/components/ui/chart-frame";
 import { Panel } from "@/components/ui/panel";
 import { useSession } from "@/lib/auth-client";
 import { canvasOverviewQueryOptions } from "@/lib/canvas";
+import { type ComparisonBasis } from "@/lib/period-comparison";
 import { type ViewSearch, viewSearchSchema } from "@/lib/transaction-view";
 import { cn, dateRangeToApiFormat } from "@/lib/utils";
 import { shiftMonth } from "@/lib/spend-calendar";
@@ -93,6 +93,10 @@ function RouteComponent() {
   const [trendMonths, setTrendMonths] = useState<6 | 12>(6);
   // Horizon for the upcoming recurring panel; independent of the canvas range.
   const [upcomingDays, setUpcomingDays] = useState<7 | 14 | 30>(14);
+  // Baseline the cash-flow KPIs compare against, as the old period-insights
+  // widget did: typical results, or the immediately preceding period.
+  const [comparisonBasis, setComparisonBasis] =
+    useState<ComparisonBasis>("average");
   // The spend calendar browses its own months, but it is anchored to the
   // month the canvas range starts in: changing the date range re-homes the
   // calendar there. Adjusting state during render (per the React docs,
@@ -234,12 +238,6 @@ function RouteComponent() {
         sticky
         actions={
           <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
-            {session?.settings?.payAnchorDate ? (
-              <PaydayPill
-                anchorDate={session.settings.payAnchorDate}
-                className="w-full justify-center sm:w-auto sm:justify-start"
-              />
-            ) : null}
             <div className="w-full sm:w-auto">
               <DateRangePicker
                 value={dateRange}
@@ -272,22 +270,48 @@ function RouteComponent() {
           }
         />
 
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.65fr)] xl:grid-flow-row-dense xl:items-start">
-          <Panel title="Cash flow overview">
-            <ChartFrame
-              isLoading={isLoading}
-              isEmpty={!stats?.stats.totalTransactions}
-              emptyTitle="No activity yet"
-              emptyDescription="Add transactions to see your income and spending."
-            >
-              <Stats data={stats} embedded />
-            </ChartFrame>
-          </Panel>
+        {/* Row 1 — how the period reads at a glance. The standalone period
+            insights widget is gone: every KPI carries its own comparison
+            badge, so each number sits next to its context. */}
+        <Panel
+          title="Cash flow overview"
+          actions={
+            previousTotals ? (
+              <SegmentedControl
+                value={comparisonBasis}
+                options={[
+                  { value: "average", label: "vs Average" },
+                  { value: "previous", label: "vs Previous period" },
+                ]}
+                onChange={setComparisonBasis}
+              />
+            ) : undefined
+          }
+        >
+          <ChartFrame
+            isLoading={isLoading}
+            isEmpty={!stats?.stats.totalTransactions}
+            emptyTitle="No activity yet"
+            emptyDescription="Add transactions to see your income and spending."
+          >
+            <Stats
+              data={stats}
+              previous={previousTotals}
+              basis={comparisonBasis}
+              embedded
+            />
+          </ChartFrame>
+        </Panel>
 
+        {/* Row 2 — performance and forecasting. The trend claims ~60% and
+            the upcoming forecast ~40%. Upcoming leads the DOM so the mobile
+            stack keeps it above the trend; the explicit column starts swap
+            them back at lg. */}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Panel
             title="Upcoming"
             description="Recurring occurrences, forecast from your rules"
-            className="xl:col-start-1"
+            className="lg:col-start-2 lg:row-start-1"
             actions={
               <SegmentedControl
                 value={String(upcomingDays)}
@@ -302,12 +326,40 @@ function RouteComponent() {
               />
             }
           >
-            <UpcomingPanel days={upcomingDays} />
+            <div className="space-y-4">
+              {session?.settings?.payAnchorDate ? (
+                <PaydayPill anchorDate={session.settings.payAnchorDate} />
+              ) : null}
+              <UpcomingPanel
+                days={upcomingDays}
+                monthProjection={stats?.stats.monthProjection ?? null}
+              />
+            </div>
           </Panel>
 
           <Panel
+            title="Monthly trend"
+            className="lg:col-start-1 lg:row-start-1"
+            actions={
+              <SegmentedControl
+                value={String(trendMonths)}
+                options={[
+                  { value: "6", label: "6 months" },
+                  { value: "12", label: "12 months" },
+                ]}
+                onChange={(value) => setTrendMonths(Number(value) as 6 | 12)}
+              />
+            }
+          >
+            <MonthlyTrend months={trendMonths} />
+          </Panel>
+        </div>
+
+        {/* Row 3 — where the money went: two complementary breakdowns of the
+            same period, side by side. */}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+          <Panel
             title="Spending breakdown"
-            className="xl:col-start-2 xl:self-stretch"
             actions={
               <>
                 <SegmentedControl
@@ -365,18 +417,7 @@ function RouteComponent() {
             </ChartFrame>
           </Panel>
 
-          <Panel title="Period insights" className="xl:col-start-1">
-            <ChartFrame
-              isLoading={isLoading}
-              isEmpty={!stats?.stats.totalTransactions}
-              emptyTitle="No insights yet"
-              emptyDescription="Add more history to see how this period compares."
-            >
-              <PeriodInsights data={stats} previous={previousTotals} embedded />
-            </ChartFrame>
-          </Panel>
-
-          <Panel title="Income flow" className="xl:col-start-2">
+          <Panel title="Income flow">
             <ChartFrame
               isLoading={isLoading}
               isEmpty={!data?.sankeyData.totalIncome}
@@ -395,8 +436,12 @@ function RouteComponent() {
           </Panel>
         </div>
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <Panel title="Top Merchants">
+        {/* Row 4 — transaction-level insights. Equal thirds at xl; at md the
+            two lists pair up and the spend calendar spans the row (its grid
+            caps its own width and centers, so the wide cell is breathing
+            room, not a stretched chart). */}
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 xl:grid-cols-3">
+          <Panel title="Top merchants">
             <ChartFrame
               isLoading={isLoading}
               isEmpty={!data?.merchantStats.length}
@@ -415,7 +460,7 @@ function RouteComponent() {
             </ChartFrame>
           </Panel>
 
-          <Panel title="Largest Transactions">
+          <Panel title="Largest transactions">
             <ChartFrame
               isLoading={isLoading}
               isEmpty={!data?.transactionStats.length}
@@ -432,32 +477,10 @@ function RouteComponent() {
               />
             </ChartFrame>
           </Panel>
-        </div>
-
-        {/* Bottom canvas row: at xl the trend claims two thirds and the
-            spend calendar the last third; below xl the panels stack so the
-            calendar's cells stay readable. Panels stretch to a shared
-            height like the panels above. */}
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-3">
-          <Panel
-            title="Monthly trend"
-            className="xl:col-span-2"
-            actions={
-              <SegmentedControl
-                value={String(trendMonths)}
-                options={[
-                  { value: "6", label: "6 months" },
-                  { value: "12", label: "12 months" },
-                ]}
-                onChange={(value) => setTrendMonths(Number(value) as 6 | 12)}
-              />
-            }
-          >
-            <MonthlyTrend months={trendMonths} />
-          </Panel>
 
           <Panel
             title="Spend calendar"
+            className="md:col-span-2 xl:col-span-1"
             actions={
               <div className="flex items-center gap-1">
                 <Button

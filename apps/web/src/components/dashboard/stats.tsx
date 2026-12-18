@@ -1,26 +1,73 @@
 import {
-  CalendarDays,
-  List,
   Minus,
   PiggyBankIcon,
   Plus,
-  Receipt,
   TrendingDownIcon,
   TrendingUpIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
+import { ComparisonBadge } from "@/components/dashboard/comparison-badge";
 import { Card } from "@/components/ui/card";
+import { CurrencyAmount } from "@/components/ui/currency-amount";
 import { EmptyState } from "@/components/ui/empty-state";
-import type { DashboardStats } from "../../../../server/src/routers";
 import { useSession } from "@/lib/auth-client";
-import { formatValueWithPrivacy } from "@/lib/utils";
+import {
+  computeKpiComparison,
+  type ComparisonBasis,
+  percentChange,
+  savingsRateOf,
+} from "@/lib/period-comparison";
+import { cn, formatValueWithPrivacy } from "@/lib/utils";
+import type {
+  DashboardPeriodComparison,
+  DashboardStats,
+} from "../../../../server/src/routers";
 
-import { CurrencyAmount } from "../ui/currency-amount";
+/**
+ * One headline metric: icon + label, value, and its comparison against the
+ * selected baseline. `className` carries the grid divider borders, which
+ * stay correct in both the mobile 2x2 and the desktop 1x4 arrangement.
+ */
+function KpiTile({
+  icon,
+  label,
+  value,
+  badge,
+  className,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: ReactNode;
+  badge: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <span className="flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+        <span className="shrink-0">{icon}</span>
+        {label}
+      </span>
+      {value}
+      {badge}
+    </div>
+  );
+}
 
+/**
+ * The cash-flow headline row: income, expenses, net, and savings rate for
+ * the canvas period, each with its period-over-period comparison. This
+ * absorbs the old standalone period-insights widget — the badges replace
+ * its table, so the comparison lives with the metric it explains.
+ */
 export function Stats({
   data,
+  previous,
+  basis = "average",
   embedded = false,
 }: {
   data: DashboardStats | undefined;
+  previous?: DashboardPeriodComparison["totals"];
+  basis?: ComparisonBasis;
   embedded?: boolean;
 }) {
   const { data: session } = useSession();
@@ -37,164 +84,148 @@ export function Stats({
     );
   }
 
-  const income = Number(data.stats.totalIncome) || 0;
-  const expenses = Number(data.stats.totalExpenses) || 0;
-  const netIncome = income + expenses; // expenses are negative
-  const savingsRate = (() => {
-    const absIncome = Math.abs(income);
-    const absExpenses = Math.abs(expenses);
-    if (absIncome === 0) return 0;
-    const rate = (absIncome - absExpenses) / absIncome;
-    return Math.max(0, Math.round(rate * 100));
-  })();
+  // Current figures are always shown; the comparison only exists when there
+  // is a baseline to read against.
+  const income = Math.abs(Number(data.stats.totalIncome) || 0);
+  const expenses = Math.abs(Number(data.stats.totalExpenses) || 0);
+  const net = income - expenses;
+  const savingsRate = savingsRateOf(income, expenses);
+
+  const comparison = computeKpiComparison(
+    {
+      totalIncome: Number(data.stats.totalIncome) || 0,
+      totalExpenses: Number(data.stats.totalExpenses) || 0,
+      periodLengthInDays: data.stats.periodLengthInDays,
+      avgIncomeAmountPerMonth: Number(data.stats.avgIncomeAmountPerMonth) || 0,
+      avgExpenseAmountPerMonth:
+        Number(data.stats.avgExpenseAmountPerMonth) || 0,
+      avgIncomeForWindow: data.stats.avgIncomeForWindow,
+      avgExpenseForWindow: data.stats.avgExpenseForWindow,
+    },
+    previous,
+    basis,
+  );
+
+  const badgeTitle =
+    basis === "previous" && previous != null
+      ? "vs previous period"
+      : "vs your average";
 
   const body = (
-    <div className="space-y-4">
-      <div>
-        <p className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-          Income
-        </p>
-        <div className="mt-2 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingUpIcon className="h-4 w-4 text-income" />
-              <span className="text-sm text-muted-foreground">
-                Total Income Earned
-              </span>
-            </div>
-            <CurrencyAmount
-              animate
-              amount={income}
-              className="text-base font-semibold text-income tabular-nums"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-border/60 pt-3">
-        <p className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-          Expenses
-        </p>
-        <div className="mt-2 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingDownIcon className="h-4 w-4 text-expense" />
-              <span className="text-sm text-muted-foreground">
-                Total Expenses
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Minus className="h-3 w-3 text-muted-foreground" />
-              <CurrencyAmount
-                animate
-                amount={Math.abs(expenses)}
-                className="text-base font-semibold text-expense tabular-nums"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-border/60 pt-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {netIncome >= 0 ? (
-              <Plus className="h-4 w-4 text-income" />
-            ) : (
-              <Minus className="h-4 w-4 text-expense" />
-            )}
-            <span className="text-sm font-medium text-foreground">
-              Net Income
-            </span>
-          </div>
+    <div className="grid grid-cols-2 sm:grid-cols-4">
+      <KpiTile
+        className="max-sm:pb-4"
+        icon={<TrendingUpIcon className="h-4 w-4 text-income" />}
+        label="Income"
+        value={
           <CurrencyAmount
             animate
-            amount={netIncome}
-            showColor
-            className="text-lg font-bold tabular-nums"
+            amount={income}
+            className="text-xl font-bold text-income"
           />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <PiggyBankIcon className="h-4 w-4 text-savings" />
-            <span className="text-sm text-muted-foreground">
-              Current Savings Rate
-            </span>
-          </div>
+        }
+        badge={
+          comparison ? (
+            <ComparisonBadge
+              change={percentChange(income, comparison.expected.income)}
+              isPrivacyMode={isPrivacyMode}
+              title={badgeTitle}
+            />
+          ) : (
+            <span />
+          )
+        }
+      />
+
+      <KpiTile
+        className="border-l border-border/60 pl-4 max-sm:pb-4"
+        icon={<TrendingDownIcon className="h-4 w-4 text-expense" />}
+        label="Expenses"
+        value={
+          <CurrencyAmount
+            animate
+            amount={-expenses}
+            className="text-xl font-bold text-expense"
+          />
+        }
+        badge={
+          comparison ? (
+            <ComparisonBadge
+              change={percentChange(expenses, comparison.expected.expenses)}
+              invertColor
+              isPrivacyMode={isPrivacyMode}
+              title={badgeTitle}
+            />
+          ) : (
+            <span />
+          )
+        }
+      />
+
+      <KpiTile
+        className="max-sm:border-t max-sm:border-border/60 max-sm:pt-4 sm:border-l sm:border-border/60 sm:pl-4"
+        icon={
+          net >= 0 ? (
+            <Plus className="h-4 w-4 text-income" />
+          ) : (
+            <Minus className="h-4 w-4 text-expense" />
+          )
+        }
+        label="Net cash flow"
+        value={
+          <CurrencyAmount
+            animate
+            amount={net}
+            showColor
+            className="text-xl font-bold"
+          />
+        }
+        badge={
+          comparison ? (
+            <ComparisonBadge
+              change={percentChange(net, comparison.expected.net)}
+              isPrivacyMode={isPrivacyMode}
+              title={badgeTitle}
+            />
+          ) : (
+            <span />
+          )
+        }
+      />
+
+      <KpiTile
+        className="border-l border-border/60 pl-4 max-sm:border-t max-sm:border-border/60 max-sm:pt-4"
+        icon={<PiggyBankIcon className="h-4 w-4 text-savings" />}
+        label="Savings rate"
+        value={
           <span
-            className={`text-base font-semibold tabular-nums ${savingsRate >= 20 ? "text-savings" : savingsRate >= 10 ? "text-warning" : "text-muted-foreground"}`}
+            className={cn(
+              "text-xl font-bold tabular-nums",
+              savingsRate >= 20
+                ? "text-savings"
+                : savingsRate >= 10
+                  ? "text-warning"
+                  : "text-muted-foreground",
+            )}
           >
             {formatValueWithPrivacy(`${savingsRate}%`, isPrivacyMode)}
           </span>
-        </div>
-      </div>
-
-      <div className="border-t border-border/60 pt-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">
-              Avg Daily Spend
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={Number(data.stats.avgDailyExpense) || 0}
-            className="text-base font-semibold tabular-nums"
-          />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Receipt className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">
-              Avg Expense / Transaction
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={Number(data.stats.avgExpensePerTransaction) || 0}
-            className="text-base font-semibold tabular-nums"
-          />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <List className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">Transactions</span>
-          </div>
-          <span className="text-base font-semibold tabular-nums">
-            {Number(data.stats.totalTransactions) || 0}
-          </span>
-        </div>
-      </div>
-
-      <div className="border-t border-border/60 pt-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <TrendingUpIcon className="h-4 w-4 text-income" />
-            <span className="text-sm text-muted-foreground">
-              Avg Income / Month
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={Number(data.stats.avgIncomeAmountPerMonth) || 0}
-            className="text-base font-semibold tabular-nums text-income"
-          />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <TrendingDownIcon className="h-4 w-4 text-expense" />
-            <span className="text-sm text-muted-foreground">
-              Avg Expenses / Month
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={Math.abs(Number(data.stats.avgExpenseAmountPerMonth)) || 0}
-            className="text-base font-semibold tabular-nums text-expense"
-          />
-        </div>
-      </div>
+        }
+        badge={
+          comparison ? (
+            <ComparisonBadge
+              change={percentChange(
+                savingsRate,
+                comparison.expected.savingsRate,
+              )}
+              isPrivacyMode={isPrivacyMode}
+              title={badgeTitle}
+            />
+          ) : (
+            <span />
+          )
+        }
+      />
     </div>
   );
 
