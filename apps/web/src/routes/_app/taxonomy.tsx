@@ -6,22 +6,23 @@ import * as LucideIcons from "lucide-react";
 import {
   EyeOffIcon,
   FolderIcon,
-  GitMergeIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
-  StoreIcon,
   Trash2Icon,
-  ZapIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
 import { EditCategoryDialog } from "@/components/categories/edit-category-dialog";
 import { PageHeader } from "@/components/layout/page-header";
+import { MerchantTable } from "@/components/merchants/merchant-table";
 import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dialog";
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
 import { MergeMerchantForm } from "@/components/merchants/merge-merchant-form";
+import {
+  TaxonomyTabs,
+  type TaxonomyTab,
+} from "@/components/taxonomy/taxonomy-tabs";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,27 +42,25 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
-import { Panel } from "@/components/ui/panel";
+import {
+  ManagementTableFrame,
+  ManagementTableState,
+} from "@/components/ui/management-table";
+import {
+  ManagementToolbar,
+  ManagementToolbarSearch,
+} from "@/components/ui/management-toolbar";
 import { useSession } from "@/lib/auth-client";
+import { DEFAULT_MERCHANT_SORT, type MerchantSort } from "@/lib/taxonomy";
 import { cn, formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import { orpc, queryClient } from "@/utils/orpc";
 
-type Merchant = Awaited<
-  ReturnType<typeof orpc.merchants.getUserMerchants.call>
->[number];
 type Category = Awaited<
   ReturnType<typeof orpc.categories.getUserCategories.call>
 >["categories"][number];
-type MerchantUsage = Awaited<
-  ReturnType<typeof orpc.merchants.getMerchantUsage.call>
->[number];
 type CategoryUsage = Awaited<
   ReturnType<typeof orpc.categories.getCategoryUsage.call>
 >[number];
-
-type TaxonomyTab = "merchants" | "categories";
 
 export const Route = createFileRoute("/_app/taxonomy")({
   component: RouteComponent,
@@ -142,92 +141,6 @@ function DeleteEntityButton({
   );
 }
 
-function MerchantRow({
-  merchant,
-  usage,
-  isPrivacyMode,
-  isApplying,
-  onApply,
-  onEdit,
-  onMerge,
-  onDelete,
-}: {
-  merchant: Merchant;
-  usage?: MerchantUsage;
-  isPrivacyMode: boolean;
-  isApplying: boolean;
-  onApply: () => void;
-  onEdit: () => void;
-  onMerge: () => void;
-  onDelete: () => Promise<void>;
-}) {
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <StoreIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium">{merchant.name}</span>
-        </div>
-        <p className="mt-0.5 pl-6 text-xs text-muted-foreground">
-          {usage
-            ? usageSummary(
-                usage.transactionCount,
-                usage.totalAmount,
-                usage.lastTransactionDate,
-                isPrivacyMode,
-              )
-            : "No activity yet"}
-        </p>
-        {merchant.recommendedCategory ? (
-          <p className="pl-6 text-xs text-muted-foreground">
-            Recommended: {merchant.recommendedCategory.name}
-          </p>
-        ) : null}
-        {merchant.keywords && merchant.keywords.length > 0 ? (
-          <div className="mt-1 flex flex-wrap gap-1 pl-6">
-            {merchant.keywords.map((keyword) => (
-              <Badge key={keyword.id} variant="outline" className="text-[10px]">
-                {keyword.keyword}
-              </Badge>
-            ))}
-          </div>
-        ) : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-primary"
-          onClick={onApply}
-          disabled={isApplying}
-          aria-label={`Apply ${merchant.name} to matching transactions`}
-        >
-          <ZapIcon className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          onClick={onEdit}
-          aria-label={`Edit ${merchant.name}`}
-        >
-          <PencilIcon className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          onClick={onMerge}
-          aria-label={`Merge ${merchant.name}`}
-        >
-          <GitMergeIcon className="h-4 w-4" />
-        </Button>
-        <DeleteEntityButton label={merchant.name} onConfirm={onDelete} />
-      </div>
-    </div>
-  );
-}
-
 function CategoryRow({
   category,
   usage,
@@ -304,6 +217,9 @@ function RouteComponent() {
   const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
   const [tab, setTab] = useState<TaxonomyTab>("merchants");
   const [searchQuery, setSearchQuery] = useState("");
+  const [merchantSort, setMerchantSort] = useState<MerchantSort>(
+    DEFAULT_MERCHANT_SORT,
+  );
 
   const { data: merchantsData, isLoading: merchantsLoading } = useQuery(
     orpc.merchants.getUserMerchants.queryOptions(),
@@ -392,25 +308,6 @@ function RouteComponent() {
     }
   };
 
-  const filteredMerchants = useMemo(() => {
-    if (!searchQuery.trim()) return merchants;
-    const query = searchQuery.toLowerCase().trim();
-    return merchants.filter((merchant) => {
-      if (merchant.name.toLowerCase().includes(query)) return true;
-      if (
-        merchant.keywords?.some((keyword) =>
-          keyword.keyword.toLowerCase().includes(query),
-        )
-      ) {
-        return true;
-      }
-      if (merchant.recommendedCategory?.name.toLowerCase().includes(query)) {
-        return true;
-      }
-      return false;
-    });
-  }, [merchants, searchQuery]);
-
   const filteredCategories = useMemo(() => {
     if (!searchQuery.trim()) return categories;
     const query = searchQuery.toLowerCase().trim();
@@ -440,138 +337,97 @@ function RouteComponent() {
     <div className="min-h-full">
       <PageHeader title="Taxonomy" />
 
-      <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
-        <Panel dense>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative min-w-0 flex-1">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search merchants or categories..."
-                className="pl-9"
-                aria-label="Search taxonomy"
-              />
-            </div>
-            <div className="grid w-full grid-cols-2 rounded-lg border border-border bg-muted/50 p-0.5 sm:inline-flex sm:w-auto sm:shrink-0">
-              {(["merchants", "categories"] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setTab(option)}
-                  aria-pressed={tab === option}
-                  className={cn(
-                    "flex-1 rounded-md px-3 py-1.5 text-center text-xs font-medium capitalize transition-colors",
-                    tab === option
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {option} (
-                  {option === "merchants"
-                    ? merchants.length
-                    : categories.length}
-                  )
-                </button>
-              ))}
-            </div>
-          </div>
-        </Panel>
+      <div className="mx-auto max-w-screen-2xl space-y-4 px-4 py-8 lg:px-8">
+        <TaxonomyTabs
+          activeTab={tab}
+          onTabChange={setTab}
+          merchantCount={merchants.length}
+          categoryCount={categories.length}
+        />
 
         {tab === "merchants" ? (
-          <Panel
-            title="Merchants"
-            description={`${filteredMerchants.length} of ${merchants.length} merchants`}
-            actions={
-              <>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleApplyAllMerchants}
-                  disabled={
-                    isApplyingAll || merchantsLoading || merchants.length === 0
-                  }
-                >
-                  <ZapIcon className="mr-1.5 h-4 w-4" />
-                  Apply all
-                </Button>
-                <Button size="sm" onClick={() => setCreateMerchantOpen(true)}>
-                  <PlusIcon className="mr-1.5 h-4 w-4" />
-                  New
-                </Button>
-              </>
-            }
-          >
-            {merchantsLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading merchants...
-              </p>
-            ) : filteredMerchants.length === 0 ? (
-              <EmptyState
-                compact
-                bordered={false}
-                icon={<StoreIcon className="h-10 w-10 text-muted-foreground" />}
-                title="No merchants found"
-                description={
-                  searchQuery.trim()
-                    ? "Try a different search term."
-                    : "Create your first merchant to get started."
+          <MerchantTable
+            merchants={merchants}
+            usageById={merchantUsageById}
+            isPrivacyMode={isPrivacyMode}
+            isLoading={merchantsLoading}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            sort={merchantSort}
+            onSortChange={setMerchantSort}
+            isApplyingMerchant={isApplyingMerchant}
+            isApplyingAll={isApplyingAll}
+            onApplyMerchant={handleApplyMerchant}
+            onApplyAll={handleApplyAllMerchants}
+            onEditMerchant={setEditMerchantId}
+            onMergeMerchant={setMergeMerchantId}
+            onDeleteMerchant={async (merchantId) => {
+              try {
+                const result = await deleteMerchant({ id: merchantId });
+                toast.success(result.message);
+              } catch (error) {
+                toast.error(
+                  `Failed to delete merchant: ${
+                    error instanceof Error ? error.message : "Unknown error"
+                  }`,
+                );
+              }
+            }}
+            onCreateMerchant={() => setCreateMerchantOpen(true)}
+          />
+        ) : (
+          <ManagementTableFrame
+            id="taxonomy-panel-categories"
+            role="tabpanel"
+            aria-labelledby="taxonomy-tab-categories"
+            aria-label="Categories"
+            toolbar={
+              <ManagementToolbar
+                search={
+                  <ManagementToolbarSearch
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Search categories..."
+                    aria-label="Search categories"
+                  />
+                }
+                count={
+                  categoriesLoading
+                    ? "Loading categories"
+                    : searchQuery.trim()
+                      ? `${filteredCategories.length} of ${categories.length} categories`
+                      : `${categories.length} categories`
+                }
+                actions={
+                  <Button size="sm" onClick={() => setCreateCategoryOpen(true)}>
+                    <PlusIcon className="mr-1.5 h-4 w-4" />
+                    New
+                  </Button>
                 }
               />
-            ) : (
-              <div className="space-y-2">
-                {filteredMerchants.map((merchant) => (
-                  <MerchantRow
-                    key={merchant.id}
-                    merchant={merchant}
-                    usage={merchantUsageById.get(merchant.id)}
-                    isPrivacyMode={isPrivacyMode}
-                    isApplying={isApplyingMerchant}
-                    onApply={() => handleApplyMerchant(merchant.id)}
-                    onEdit={() => setEditMerchantId(merchant.id)}
-                    onMerge={() => setMergeMerchantId(merchant.id)}
-                    onDelete={async () => {
-                      const result = await deleteMerchant({
-                        id: merchant.id,
-                      });
-                      toast.success(result.message);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </Panel>
-        ) : (
-          <Panel
-            title="Categories"
-            description={`${filteredCategories.length} of ${categories.length} categories`}
-            actions={
-              <Button size="sm" onClick={() => setCreateCategoryOpen(true)}>
-                <PlusIcon className="mr-1.5 h-4 w-4" />
-                New
-              </Button>
             }
           >
             {categoriesLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading categories...
-              </p>
+              <ManagementTableState
+                state="loading"
+                loadingLabel="Loading categories"
+              />
             ) : filteredCategories.length === 0 ? (
-              <EmptyState
-                compact
-                bordered={false}
-                icon={
-                  <FolderIcon className="h-10 w-10 text-muted-foreground" />
+              <ManagementTableState
+                state="empty"
+                title={
+                  searchQuery.trim()
+                    ? "No categories match your search"
+                    : "No categories yet"
                 }
-                title="No categories found"
                 description={
                   searchQuery.trim()
-                    ? "Try a different search term."
-                    : "Create your first category to get started."
+                    ? "Try a different category name or icon."
+                    : "Create your first category to organize transactions."
                 }
               />
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2 p-3 sm:p-4">
                 {filteredCategories.map((category) => (
                   <CategoryRow
                     key={category.id}
@@ -586,7 +442,7 @@ function RouteComponent() {
                 ))}
               </div>
             )}
-          </Panel>
+          </ManagementTableFrame>
         )}
       </div>
 
