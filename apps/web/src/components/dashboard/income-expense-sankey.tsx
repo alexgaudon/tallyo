@@ -1,641 +1,231 @@
 import { useNavigate } from "@tanstack/react-router";
-import {
-  type SankeyLink as D3SankeyLink,
-  type SankeyNode as D3SankeyNode,
-  sankey as d3Sankey,
-  sankeyLeft,
-  sankeyLinkHorizontal,
-} from "d3-sankey";
-import { useMemo, useRef, useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { useMemo, useState } from "react";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
-import { useSession } from "@/lib/auth-client";
 import { getColorFromCategoryId } from "@/lib/chart-colors";
-import { formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
+import {
+  FLOW_SOURCE_HEIGHT,
+  groupExpenseFlows,
+  layoutIncomeFlow,
+} from "@/lib/income-flow";
+import { cn } from "@/lib/utils";
 import type { DashboardSankeyData } from "../../../../server/src/routers";
 
-const INCOME_COLOR = "var(--income)";
-const SAVED_COLOR = "var(--savings)";
-const EXPENSES_NODE_COLOR = "var(--expense)";
-
-interface SankeyNode {
-  id: string;
-  label: string;
-  color: string;
-  kind:
-    | "income"
-    | "saved"
-    | "expenses"
-    | "parent"
-    | "child"
-    | "directChild"
-    | "standalone";
-  categoryId?: string;
-  x0?: number;
-  x1?: number;
-  y0?: number;
-  y1?: number;
-  value?: number;
-}
-
-interface SankeyLink {
-  source: string | SankeyNode;
-  target: string | SankeyNode;
-  value: number;
-  color?: string;
-  width?: number;
-  y0?: number;
-  y1?: number;
-}
+const MAX_VISIBLE_GROUPS = 6;
 
 export function IncomeExpenseSankey({
   data,
   from,
   to,
-  embedded = false,
+  onCategorySelect,
 }: {
   data: DashboardSankeyData;
   from?: string;
   to?: string;
-  embedded?: boolean;
+  onCategorySelect?: (categoryIds: string[], label: string) => void;
 }) {
-  const svgRef = useRef<SVGSVGElement>(null);
   const navigate = useNavigate();
-  const { data: session } = useSession();
-  const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
-  const [hoveredNode, setHoveredNode] = useState<string | null>(null);
-  const [hoveredLink, setHoveredLink] = useState<string | null>(null);
-  const [tooltip, setTooltip] = useState<{
-    x: number;
-    y: number;
-    content: string;
-  } | null>(null);
+  const [hovered, setHovered] = useState<string>();
+  const [focused, setFocused] = useState<string>();
+  const highlighted = focused ?? hovered;
+  const groups = useMemo(
+    () => groupExpenseFlows(data.expensesByCategory),
+    [data.expensesByCategory],
+  );
+  const visible =
+    groups.length > MAX_VISIBLE_GROUPS
+      ? groups.slice(0, MAX_VISIBLE_GROUPS - 1)
+      : groups;
+  const tail = groups.slice(visible.length);
+  const net = data.totalIncome - data.totalExpenses;
+  const netColor = net < 0 ? "var(--expense)" : "var(--savings)";
 
-  // Handle node click to navigate to transactions with filter
-  const handleNodeClick = (node: SankeyNode) => {
-    if (node.categoryId) {
-      navigate({
+  const destinations = [
+    ...visible.map((group) => ({
+      ...group,
+      key: `category:${group.id}`,
+      color: getColorFromCategoryId(group.id),
+    })),
+    ...(tail.length
+      ? [
+          {
+            key: "other",
+            label: "Other",
+            amount: tail.reduce((total, group) => total + group.amount, 0),
+            categories: tail.flatMap((group) => group.categories),
+            color: "var(--muted-foreground)",
+          },
+        ]
+      : []),
+    {
+      key: "net",
+      label: "Net cash flow",
+      amount: net,
+      categories: [],
+      color: netColor,
+    },
+  ];
+  const { height, rows } = layoutIncomeFlow(
+    destinations,
+    Math.max(data.totalIncome, data.totalExpenses),
+  );
+
+  const openCategories = (ids: string[], label: string) => {
+    if (onCategorySelect) {
+      onCategorySelect(ids, label);
+    } else {
+      void navigate({
         to: "/transactions",
-        search: { categories: [node.categoryId], from, to },
+        search: { categories: ids, from, to },
       });
     }
   };
 
-  const {
-    nodes,
-    links,
-    width,
-    height,
-  }: {
-    nodes: D3SankeyNode<SankeyNode, SankeyLink>[];
-    links: D3SankeyLink<SankeyNode, SankeyLink>[];
-    width: number;
-    height: number;
-  } = useMemo(() => {
-    if (!data || data.totalIncome === 0) {
-      return { nodes: [], links: [], width: 0, height: 0 };
-    }
-
-    const nodeMap = new Map<string, SankeyNode>();
-    const linkMap = new Map<string, SankeyLink>();
-
-    const sortedExpenses = [...data.expensesByCategory].sort(
-      (a, b) => b.amount - a.amount,
-    );
-
-    // Level 0: Income node
-    nodeMap.set("income", {
-      id: "income",
-      label: `Income`,
-      color: INCOME_COLOR,
-      kind: "income",
-      value: data.totalIncome,
-    });
-
-    // Level 1: Saved and Expenses nodes (both connect from Income)
-    if (data.savedAmount > 0) {
-      nodeMap.set("saved", {
-        id: "saved",
-        label: `Saved`,
-        color: SAVED_COLOR,
-        kind: "saved",
-        value: data.savedAmount,
-      });
-      linkMap.set("income->saved", {
-        source: "income",
-        target: "saved",
-        value: data.savedAmount,
-        color: SAVED_COLOR,
-      });
-    }
-
-    if (data.totalExpenses > 0) {
-      nodeMap.set("expenses", {
-        id: "expenses",
-        label: "Expenses",
-        color: EXPENSES_NODE_COLOR,
-        kind: "expenses",
-        value: data.totalExpenses,
-      });
-      linkMap.set("income->expenses", {
-        source: "income",
-        target: "expenses",
-        value: data.totalExpenses,
-        color: EXPENSES_NODE_COLOR,
-      });
-    }
-
-    // Separate expenses into those with parents and those without
-    const expensesWithParent = sortedExpenses.filter(
-      (e) => e.category.parentCategory,
-    );
-
-    // Track parent totals for expenses that have parents
-    const parentTotals = new Map<
-      string,
-      { id: string; name: string; amount: number }
-    >();
-
-    for (const expense of expensesWithParent) {
-      const parent = expense.category.parentCategory;
-      if (!parent) continue;
-      const existing = parentTotals.get(parent.id);
-      if (existing) {
-        existing.amount += expense.amount;
-      } else {
-        parentTotals.set(parent.id, {
-          id: parent.id,
-          name: parent.name,
-          amount: expense.amount,
-        });
-      }
-    }
-
-    // For standalone categories, exclude any that are already parent categories
-    // (to prevent duplication when a category has both direct expenses AND child categories)
-    const expensesWithoutParent = sortedExpenses.filter(
-      (e) => !e.category.parentCategory && !parentTotals.has(e.category.id),
-    );
-
-    // Also need to check if any standalone category IS a parent of another expense
-    // and if so, merge its amount into the parent total
-    const standaloneThatAreParents = sortedExpenses.filter(
-      (e) => !e.category.parentCategory && parentTotals.has(e.category.id),
-    );
-
-    // Merge standalone parent-category amounts into parent totals
-    for (const expense of standaloneThatAreParents) {
-      const parentEntry = parentTotals.get(expense.category.id);
-      if (parentEntry) {
-        parentEntry.amount += expense.amount;
-      }
-    }
-
-    // Level 2: Parent category nodes (connect from Expenses)
-    for (const [, parent] of parentTotals) {
-      const parentNodeId = `parent-${parent.id}`;
-      nodeMap.set(parentNodeId, {
-        id: parentNodeId,
-        label: parent.name,
-        color: getColorFromCategoryId(parent.id),
-        kind: "parent",
-        categoryId: parent.id,
-        value: parent.amount,
-      });
-      linkMap.set(`expenses->${parentNodeId}`, {
-        source: "expenses",
-        target: parentNodeId,
-        value: parent.amount,
-        color: EXPENSES_NODE_COLOR,
-      });
-    }
-
-    // Level 3: Child categories (connect from their parent)
-    for (const expense of expensesWithParent) {
-      const parent = expense.category.parentCategory;
-      if (!parent) continue;
-      const parentNodeId = `parent-${parent.id}`;
-      const childNodeId = `child-${expense.category.id}`;
-
-      if (!nodeMap.has(childNodeId)) {
-        nodeMap.set(childNodeId, {
-          id: childNodeId,
-          label: expense.category.name, // Just the category name, not full path
-          color: getColorFromCategoryId(expense.category.id),
-          kind: "child",
-          categoryId: expense.category.id,
-        });
-      }
-
-      const linkId = `${parentNodeId}->${childNodeId}`;
-      const existingLink = linkMap.get(linkId);
-      if (existingLink) {
-        existingLink.value += expense.amount;
-      } else {
-        linkMap.set(linkId, {
-          source: parentNodeId,
-          target: childNodeId,
-          value: expense.amount,
-          color: getColorFromCategoryId(expense.category.id),
-        });
-      }
-    }
-
-    // When some spend is categorized on the parent (not a subcategory), it is
-    // included in parentTotals but has no parent→child link. Add a "direct"
-    // branch so flows sum and d3-sankey lays out ribbons correctly.
-    const FLOW_EPSILON = 0.005;
-    for (const [, parent] of parentTotals) {
-      const parentNodeId = `parent-${parent.id}`;
-      let childrenSum = 0;
-      for (const link of linkMap.values()) {
-        if (link.source === parentNodeId) {
-          childrenSum += link.value;
-        }
-      }
-      const remainder = parent.amount - childrenSum;
-      if (remainder <= FLOW_EPSILON) continue;
-
-      const directChildId = `child-direct-${parent.id}`;
-      if (!nodeMap.has(directChildId)) {
-        nodeMap.set(directChildId, {
-          id: directChildId,
-          label: `${parent.name} (direct)`,
-          color: getColorFromCategoryId(parent.id),
-          kind: "directChild",
-          categoryId: parent.id,
-        });
-      }
-      linkMap.set(`${parentNodeId}->${directChildId}`, {
-        source: parentNodeId,
-        target: directChildId,
-        value: remainder,
-        color: getColorFromCategoryId(parent.id),
-      });
-    }
-
-    // Level 2/3: Categories without parents (connect directly from Expenses)
-    for (const expense of expensesWithoutParent) {
-      const nodeId = `category-${expense.category.id}`;
-
-      if (!nodeMap.has(nodeId)) {
-        nodeMap.set(nodeId, {
-          id: nodeId,
-          label: expense.category.name,
-          color: getColorFromCategoryId(expense.category.id),
-          kind: "standalone",
-          categoryId: expense.category.id,
-        });
-      }
-
-      const linkId = `expenses->${nodeId}`;
-      const existingLink = linkMap.get(linkId);
-      if (existingLink) {
-        existingLink.value += expense.amount;
-      } else {
-        linkMap.set(linkId, {
-          source: "expenses",
-          target: nodeId,
-          value: expense.amount,
-          color: getColorFromCategoryId(expense.category.id),
-        });
-      }
-    }
-
-    const rawNodes = Array.from(nodeMap.values());
-    const rawLinks = Array.from(linkMap.values());
-
-    // Precompute each target node's source value once, so the sort is O(n log n).
-    const parentValueByTarget = new Map<string, number>();
-    for (const link of rawLinks) {
-      const source =
-        typeof link.source === "string"
-          ? link.source
-          : (link.source as { id: string }).id;
-      const target =
-        typeof link.target === "string"
-          ? link.target
-          : (link.target as { id: string }).id;
-      const sourceNode = rawNodes.find((n) => n.id === source);
-      parentValueByTarget.set(target, sourceNode?.value ?? 0);
-    }
-
-    rawNodes.sort((a, b) => {
-      const aParentVal = parentValueByTarget.get(a.id) ?? 0;
-      const bParentVal = parentValueByTarget.get(b.id) ?? 0;
-      if (aParentVal !== bParentVal) return bParentVal - aParentVal;
-      return (b.value ?? 0) - (a.value ?? 0);
-    });
-
-    // Calculate dynamic dimensions based on node count
-    // Base height + additional height per node to prevent overcrowding
-    const baseWidth = 550;
-    const baseHeight = 240;
-    const minNodeHeight = 8; // Minimum space each node needs
-    const numNodes = rawNodes.length;
-    const requiredHeight = Math.max(baseHeight, numNodes * minNodeHeight);
-    // Add extra width for many nodes to spread out the columns
-    const requiredWidth = baseWidth + Math.max(0, (numNodes - 15) * 20);
-
-    const sankeyGenerator = d3Sankey<SankeyNode, SankeyLink>()
-      .nodeWidth(10)
-      .nodePadding(Math.max(6, 12 - Math.max(0, numNodes - 8)))
-      .extent([
-        [10, 10],
-        [requiredWidth - 10, requiredHeight - 10],
-      ])
-      .nodeAlign(sankeyLeft)
-      .nodeId((d) => d.id)
-      .nodeSort(null);
-
-    const graph = sankeyGenerator({
-      nodes: rawNodes.map((n) => ({ ...n })),
-      links: rawLinks.map((l) => ({ ...l })),
-    });
-
-    return {
-      nodes: graph.nodes,
-      links: graph.links,
-      width: requiredWidth,
-      height: requiredHeight,
-    };
-  }, [data]);
-
-  if (!data || data.totalIncome === 0) {
-    return (
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <p className="text-muted-foreground text-sm">
-              No income data available to display income flow.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (nodes.length === 0 || links.length === 0) {
-    return (
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <p className="text-muted-foreground text-sm">
-              Insufficient data to generate flow chart.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const content = (
-    <div className="w-full overflow-x-auto">
-      <div className="min-w-[400px] w-full md:min-w-[550px]">
-        <svg
-          ref={svgRef}
-          viewBox={`0 0 ${Math.max(width, 400)} ${height}`}
-          preserveAspectRatio="xMidYMid meet"
-          className="w-full max-w-[400px] md:max-w-none overflow-visible"
-          role="img"
-          aria-label="Income and expense flow diagram"
-        >
-          <title>Income and expense flow diagram</title>
-          <defs>
-            {links.map((link) => {
-              const sourceNode = link.source as SankeyNode;
-              const targetNode = link.target as SankeyNode;
-              const linkId = `${sourceNode.id}-${targetNode.id}`;
-              const gradientId = `gradient-${linkId}`;
-              const sourceColor = sourceNode.color;
-              const targetColor = targetNode.color;
-
-              return (
-                <linearGradient
-                  key={gradientId}
-                  id={gradientId}
-                  gradientUnits="userSpaceOnUse"
-                  x1={sourceNode.x1 || 0}
-                  x2={targetNode.x0 || 0}
-                >
-                  <stop offset="0%" stopColor={sourceColor} />
-                  <stop offset="100%" stopColor={targetColor} />
-                </linearGradient>
-              );
-            })}
-          </defs>
-
-          <g>
-            {links.map((link) => {
-              const sourceNode = link.source as SankeyNode;
-              const targetNode = link.target as SankeyNode;
-              const linkId = `${sourceNode.id}-${targetNode.id}`;
-              const gradientId = `gradient-${linkId}`;
-              const isHovered = hoveredLink === linkId;
-              const isDimmed =
-                hoveredNode !== null ||
-                (hoveredLink !== null && hoveredLink !== linkId);
-
-              const linkData: D3SankeyLink<
-                D3SankeyNode<SankeyNode, SankeyLink>,
-                D3SankeyLink<SankeyNode, SankeyLink>
-              > = {
-                source: {
-                  x0: sourceNode.x0,
-                  x1: sourceNode.x1,
-                  y0: sourceNode.y0,
-                  y1: sourceNode.y1,
-                } as D3SankeyNode<SankeyNode, SankeyLink>,
-                target: {
-                  x0: targetNode.x0,
-                  x1: targetNode.x1,
-                  y0: targetNode.y0,
-                  y1: targetNode.y1,
-                } as D3SankeyNode<SankeyNode, SankeyLink>,
-                y0: link.y0,
-                y1: link.y1,
-                width: link.width,
-                value: link.value,
-              };
-
-              const pathD = sankeyLinkHorizontal()(linkData);
-
-              return (
-                <g key={linkId}>
-                  <path
-                    d={pathD || undefined}
-                    fill="none"
-                    stroke={`url(#${gradientId})`}
-                    strokeWidth={link.width || 0}
-                    strokeOpacity={isDimmed ? 0.1 : isHovered ? 0.7 : 0.4}
-                    className="transition-opacity duration-200"
-                    onMouseEnter={() => setHoveredLink(linkId)}
-                    onMouseLeave={() => setHoveredLink(null)}
-                  />
-                  <path
-                    d={pathD || undefined}
-                    fill="none"
-                    stroke="transparent"
-                    strokeWidth={Math.max(link.width || 0, 10)}
-                    onMouseEnter={() => setHoveredLink(linkId)}
-                    onMouseLeave={() => setHoveredLink(null)}
-                  >
-                    <title>
-                      {sourceNode.label} → {targetNode.label}:{" "}
-                      <CurrencyAmount amount={link.value} />
-                    </title>
-                  </path>
-                </g>
-              );
-            })}
-          </g>
-
-          <g>
-            {nodes.map((node) => {
-              const isHovered = hoveredNode === node.id;
-              const isDimmed =
-                hoveredLink !== null ||
-                (hoveredNode !== null && hoveredNode !== node.id);
-
-              const nodeWidth = (node.x1 || 0) - (node.x0 || 0);
-              const nodeHeight = (node.y1 || 0) - (node.y0 || 0);
-              const hitAreaPadding = 8;
-
-              return (
-                <g key={node.id}>
-                  {/* Visible node */}
-                  <rect
-                    x={node.x0}
-                    y={node.y0}
-                    width={nodeWidth}
-                    height={nodeHeight}
-                    fill={node.color}
-                    rx={2}
-                    className="transition-opacity duration-200"
-                    opacity={isDimmed ? 0.3 : 1}
-                    stroke={isHovered ? "#000" : "none"}
-                    strokeWidth={isHovered ? 2 : 0}
-                    pointerEvents="none"
-                  />
-                  {/* Invisible larger hit area */}
-                  <rect
-                    x={(node.x0 || 0) - hitAreaPadding}
-                    y={(node.y0 || 0) - hitAreaPadding}
-                    width={nodeWidth + hitAreaPadding * 2}
-                    height={nodeHeight + hitAreaPadding * 2}
-                    fill="transparent"
-                    className="cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleNodeClick(node)}
-                    onMouseEnter={(e) => {
-                      setHoveredNode(node.id);
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const percentDenom =
-                        node.kind === "income" || node.kind === "saved"
-                          ? data.totalIncome
-                          : data.totalExpenses;
-                      const amountText = formatCurrency(node.value || 0);
-                      const pctText = `${(((node.value ?? 0) / (percentDenom || 1)) * 100).toFixed(1)}%`;
-                      setTooltip({
-                        x: rect.left + rect.width / 2,
-                        y: rect.top - 10,
-                        content: `${formatValueWithPrivacy(amountText, isPrivacyMode)} (${formatValueWithPrivacy(pctText, isPrivacyMode)})`,
-                      });
-                    }}
-                    onMouseLeave={() => {
-                      setHoveredNode(null);
-                      setTooltip(null);
-                    }}
-                  />
-
-                  <text
-                    x={
-                      (node.x0 || 0) < width / 2
-                        ? (node.x1 || 0) + 6
-                        : (node.x0 || 0) - 6
-                    }
-                    y={((node.y0 || 0) + (node.y1 || 0)) / 2}
-                    dy="0.35em"
-                    textAnchor={(node.x0 || 0) < width / 2 ? "start" : "end"}
-                    className="font-medium fill-foreground cursor-pointer"
-                    style={{
-                      fontSize: "10px",
-                      opacity: isDimmed ? 0.3 : 1,
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleNodeClick(node)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        handleNodeClick(node);
-                      }
-                    }}
-                    onMouseEnter={() => setHoveredNode(node.id)}
-                    onMouseLeave={() => setHoveredNode(null)}
-                  >
-                    {node.label}
-                    {node.value != null && (
-                      <tspan className="fill-muted-foreground font-normal">
-                        {" "}
-                        {formatValueWithPrivacy(
-                          formatCurrency(node.value),
-                          isPrivacyMode,
-                        )}
-                      </tspan>
-                    )}
-                  </text>
-
-                  <text
-                    x={
-                      (node.x0 || 0) < width / 2
-                        ? (node.x1 || 0) + 6
-                        : (node.x0 || 0) - 6
-                    }
-                    y={((node.y0 || 0) + (node.y1 || 0)) / 2 + 8}
-                    dy="0.35em"
-                    textAnchor={(node.x0 || 0) < width / 2 ? "start" : "end"}
-                    className="fill-muted-foreground cursor-pointer"
-                    style={{
-                      fontSize: "10px",
-                      opacity: isDimmed ? 0.3 : 1,
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => handleNodeClick(node)}
-                    onMouseEnter={() => setHoveredNode(node.id)}
-                    onMouseLeave={() => setHoveredNode(null)}
-                  >
-                    <CurrencyAmount amount={node.value || 0} />
-                  </text>
-                </g>
-              );
-            })}
-          </g>
-        </svg>
-        {tooltip && (
-          <div
-            className="fixed z-50 px-2 py-1 text-xs font-medium text-white bg-black rounded shadow-lg pointer-events-none"
-            style={{
-              left: tooltip.x,
-              top: tooltip.y,
-              transform: "translate(-50%, -100%)",
-            }}
-          >
-            {tooltip.content}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-  if (embedded) {
-    return content;
-  }
-
   return (
-    <Card className="w-full">
-      <CardContent className="p-2 md:p-4">{content}</CardContent>
-    </Card>
+    <div className="space-y-3">
+      <div className="grid grid-cols-[minmax(4.75rem,23%)_minmax(0.75rem,1fr)_minmax(9rem,48%)] items-center">
+        <div
+          className="flex flex-col items-center justify-center rounded-l-lg bg-income/20 px-1.5 text-center text-foreground"
+          style={{ height: FLOW_SOURCE_HEIGHT }}
+        >
+          <span className="text-xs">Income</span>
+          <CurrencyAmount
+            amount={data.totalIncome}
+            className="block max-w-full text-sm font-semibold whitespace-normal [overflow-wrap:anywhere] sm:text-base"
+          />
+          {net < 0 && (
+            <span className="mt-2 flex max-w-full flex-col items-center text-xs text-expense">
+              Shortfall
+              <CurrencyAmount
+                amount={-net}
+                className="block max-w-full whitespace-normal [overflow-wrap:anywhere]"
+              />
+            </span>
+          )}
+        </div>
+        <svg
+          aria-hidden="true"
+          viewBox={`0 0 100 ${height}`}
+          preserveAspectRatio="none"
+          className="pointer-events-none block w-full"
+          style={{ height }}
+        >
+          {rows.map(
+            (row) =>
+              row.width > 0 && (
+                <path
+                  key={row.key}
+                  d={row.path}
+                  fill={row.color}
+                  fillOpacity={
+                    !highlighted ? 0.28 : highlighted === row.key ? 0.62 : 0.12
+                  }
+                  className="motion-safe:transition-[fill-opacity]"
+                />
+              ),
+          )}
+        </svg>
+        <div className="grid gap-1">
+          {rows.map((row) => {
+            const isNet = row.key === "net";
+            const active = highlighted === row.key;
+            const className = cn(
+              "relative grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-r-md border border-border/60 bg-card px-2 text-left text-xs text-foreground",
+              isNet && "font-semibold",
+              isNet && net > 0 && "bg-savings/10",
+              isNet && net < 0 && "bg-expense/10",
+              !isNet &&
+                "cursor-pointer hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+            );
+            const content = (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 left-0 w-[3px]"
+                  style={{
+                    backgroundColor: row.color,
+                    opacity: active ? 0.95 : 0.55,
+                  }}
+                />
+                <span className="min-w-0 line-clamp-2 text-xs [overflow-wrap:anywhere]">
+                  {row.label}
+                </span>
+                <CurrencyAmount
+                  amount={row.amount}
+                  className={cn(
+                    "justify-end text-xs font-medium",
+                    isNet && net > 0 && "text-savings",
+                    isNet && net < 0 && "text-expense",
+                  )}
+                />
+              </>
+            );
+            const style = { height: row.rowHeight };
+            return isNet ? (
+              <div key={row.key} className={className} style={style}>
+                {content}
+              </div>
+            ) : (
+              <button
+                key={row.key}
+                type="button"
+                className={className}
+                style={style}
+                title={row.label}
+                onMouseEnter={() => setHovered(row.key)}
+                onMouseLeave={() => setHovered(undefined)}
+                onFocus={() => setFocused(row.key)}
+                onBlur={() => setFocused(undefined)}
+                onClick={() =>
+                  openCategories(
+                    row.categories.map(({ id }) => id),
+                    row.label,
+                  )
+                }
+              >
+                {content}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {groups.some((group) => group.categories.length > 1) ||
+      tail.length > 0 ? (
+        <details className="text-xs text-muted-foreground">
+          <summary className="min-h-6 w-fit cursor-pointer content-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
+            Category details
+          </summary>
+          <ul className="mt-1 divide-y divide-border/60">
+            {groups
+              .filter(
+                (group) => group.categories.length > 1 || tail.includes(group),
+              )
+              .flatMap((group) =>
+                group.categories.map((category) => (
+                  <li key={category.id}>
+                    <button
+                      type="button"
+                      className="flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-2 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring"
+                      onClick={() =>
+                        openCategories([category.id], category.label)
+                      }
+                    >
+                      <span className="text-xs">
+                        {category.id === group.id
+                          ? category.label
+                          : `${group.label} / ${category.label}`}
+                      </span>
+                      <CurrencyAmount
+                        amount={category.amount}
+                        className="shrink-0 text-xs"
+                      />
+                    </button>
+                  </li>
+                )),
+              )}
+          </ul>
+        </details>
+      ) : null}
+    </div>
   );
 }
