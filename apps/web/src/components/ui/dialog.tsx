@@ -34,7 +34,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "motion-fade fixed inset-0 z-50 bg-black/60 backdrop-blur-sm",
+        "motion-fade fixed inset-0 z-50 bg-overlay/60 backdrop-blur-sm",
         className,
       )}
       {...props}

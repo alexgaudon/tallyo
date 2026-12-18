@@ -1,6 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { getEditableParentOptions } from "@/lib/taxonomy";
 import { orpc, queryClient } from "@/utils/orpc";
 import type { Category } from "../../../../server/src/routers";
 import { Switch } from "../ui/switch";
@@ -87,16 +90,22 @@ export function EditCategoryForm({
         }),
       });
 
+      toast.success("Category updated");
       callback?.();
     } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      toast.error(`Failed to update category: ${message}`);
+      if (/parent|descendant|ancestor|cycle/i.test(message)) {
+        form.setError("parentCategoryId", { message });
+      }
       console.error("Failed to update category:", error);
     }
   }
 
-  const parentCategories =
-    data?.categories.filter(
-      (cat) => !cat.parentCategory && cat.id !== category.id,
-    ) ?? [];
+  const parentOptions = useMemo(
+    () => (data ? getEditableParentOptions(data.categories, category.id) : []),
+    [data, category.id],
+  );
 
   return (
     <Form {...form}>
@@ -106,7 +115,7 @@ export function EditCategoryForm({
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Category Name</FormLabel>
+              <FormLabel>Category name</FormLabel>
               <FormControl>
                 <Input
                   placeholder="Enter category name"
@@ -124,7 +133,7 @@ export function EditCategoryForm({
           name="icon"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Icon (Optional)</FormLabel>
+              <FormLabel>Icon (optional)</FormLabel>
               <FormControl>
                 <IconPicker
                   value={field.value}
@@ -136,13 +145,13 @@ export function EditCategoryForm({
           )}
         />
 
-        <div className="grid grid-cols-3">
+        <div className="space-y-4">
           <FormField
             control={form.control}
             name="parentCategoryId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Parent Category (Optional)</FormLabel>
+                <FormLabel>Parent category (optional)</FormLabel>
                 <Select
                   onValueChange={field.onChange}
                   value={field.value ?? "none"}
@@ -154,9 +163,9 @@ export function EditCategoryForm({
                   </FormControl>
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
-                    {parentCategories.map((category) => (
-                      <SelectItem key={category.id} value={category.id}>
-                        {category.name}
+                    {parentOptions.map((option) => (
+                      <SelectItem key={option.id} value={option.id}>
+                        {option.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -166,47 +175,49 @@ export function EditCategoryForm({
             )}
           />
 
-          <FormField
-            control={form.control}
-            name="treatAsIncome"
-            render={({ field }) => (
-              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                <div className="space-y-0.5">
-                  <FormLabel className="text-base">Treat as Income</FormLabel>
-                </div>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </FormItem>
-            )}
-          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField
+              control={form.control}
+              name="treatAsIncome"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-base">Treat as income</FormLabel>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-          <FormField
-            control={form.control}
-            name="hideFromInsights"
-            render={({ field }) => (
-              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                <div className="space-y-0.5">
-                  <FormLabel className="text-base">
-                    Hide from Insights
-                  </FormLabel>
-                </div>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </FormItem>
-            )}
-          />
+            <FormField
+              control={form.control}
+              name="hideFromInsights"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-base">
+                      Hide from insights
+                    </FormLabel>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          </div>
         </div>
 
         <Button type="submit" className="w-full">
-          Update Category
+          Update category
         </Button>
       </form>
     </Form>

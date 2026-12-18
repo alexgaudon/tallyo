@@ -11,21 +11,31 @@ export function ComparisonBadge({
   invertColor = false,
   isPrivacyMode = false,
   title = "vs your average",
+  unit = "%",
 }: {
   change: number;
   invertColor?: boolean;
   isPrivacyMode?: boolean;
   title?: string;
+  unit?: "%" | " pp";
 }) {
   const isPositive = change > 0;
   const isNegative = change < 0;
   const isNeutral = change === 0;
   const good = invertColor ? isNegative : isPositive;
-  const colorClasses = isNeutral
-    ? "text-muted-foreground"
-    : good
-      ? "text-income"
-      : "text-expense";
+  const direction = isPrivacyMode
+    ? "Change hidden"
+    : isNeutral
+      ? "Unchanged"
+      : good
+        ? "Favourable change"
+        : "Unfavourable change";
+  const colorClasses =
+    isNeutral || isPrivacyMode
+      ? "text-muted-foreground"
+      : good
+        ? "text-income"
+        : "text-expense";
 
   return (
     <span
@@ -33,13 +43,22 @@ export function ComparisonBadge({
         "inline-flex items-center gap-1 text-xs font-medium tabular-nums",
         colorClasses,
       )}
-      title={title}
+      title={`${direction} ${title}`}
     >
-      {isNeutral && <Minus className="h-3 w-3" />}
-      {isPositive && <ArrowUpRight className="h-3 w-3" />}
-      {isNegative && <ArrowDownRight className="h-3 w-3" />}
-      {change > 0 ? "+" : ""}
-      {formatValueWithPrivacy(`${change}%`, isPrivacyMode)}
+      <span className="sr-only">
+        {direction} {title}:{" "}
+      </span>
+      {!isPrivacyMode && isNeutral && <Minus aria-hidden className="h-3 w-3" />}
+      {!isPrivacyMode && isPositive && (
+        <ArrowUpRight aria-hidden className="h-3 w-3" />
+      )}
+      {!isPrivacyMode && isNegative && (
+        <ArrowDownRight aria-hidden className="h-3 w-3" />
+      )}
+      {isPrivacyMode
+        ? formatValueWithPrivacy("000", true)
+        : `${change > 0 ? "+" : ""}${change}`}
+      {unit}
     </span>
   );
 }

@@ -58,8 +58,12 @@ Returns { transactions, pagination }. pageSize is capped at 100.`,
     {
       title: "Summarize transactions",
       description: `Aggregate a filtered set of transactions: total count, total
-amount in cents, average amount, and (when exactly one category or one merchant
-is selected) a monthly average. Takes the same filter object as
+amount in cents, average amount, (when exactly one category or one merchant is
+selected) a monthly average, plus incomeAmount, expenseAmount and netAmount.
+Income and expenses use the shared effective side (flow, else category
+treat_as_income). Expense-side refunds reduce expenseAmount, and transfers are
+neither income nor expenses or net, though they remain in totalCount and
+totalAmount for compatibility. Takes the same filter object as
 list_transactions, without paging or sorting.
 
 Use this for "how much did I spend on X" questions instead of summing

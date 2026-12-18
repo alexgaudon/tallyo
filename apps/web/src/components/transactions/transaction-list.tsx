@@ -1,22 +1,40 @@
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { EmptyState } from "@/components/ui/empty-state";
+import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ManagementTable,
+  ManagementTableBody,
+  ManagementTableFrame,
+  ManagementTableHead,
+  ManagementTableHeaderCell,
+  ManagementTableState,
+} from "@/components/ui/management-table";
 import type {
   LedgerTransaction,
   TransactionMutations,
-  TransactionPendingKind,
 } from "@/hooks/use-transaction-mutations";
+import { canUseScopedShortcut, getNextRowIndex } from "@/lib/ledger-keyboard";
 import { findMerchantsMatchingDetails } from "@/lib/merchant-suggestions";
-import { cn } from "@/lib/utils";
+import { getPendingKindForTransaction } from "@/lib/transaction-detail";
 import { orpc } from "@/utils/orpc";
 import type { MerchantWithKeywordsAndCategory } from "../../../../server/src/routers";
-import { LEDGER_GRID_COLUMNS, TransactionRow } from "./transaction-row";
+import { SelectionCheckbox } from "./selection-checkbox";
+import { TransactionRow } from "./transaction-row";
 
 interface TransactionListProps {
   transactions: LedgerTransaction[];
   hasActiveFilters: boolean;
   reviewOnly: boolean;
   mutations: TransactionMutations;
+  /** Current server sort key, used for the header sort indicators. */
+  sort?: "date" | "amount";
+  onSortChange?: (sort: "date" | "amount") => void;
+  isLoading?: boolean;
+  /** Checked bulk-selection IDs; omit to render the table without checkboxes. */
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelected?: (transactionId: string) => void;
+  onToggleAllVisible?: () => void;
+  selectionDisabled?: boolean;
   onCustomSplit: (transaction: LedgerTransaction) => void;
   onEditMerchant: (merchantId: string) => void;
   onEditCategory: (categoryId: string) => void;
@@ -24,17 +42,7 @@ interface TransactionListProps {
   onCreateCategory: () => void;
   onMerchantClick?: (merchantId: string) => void;
   onCategoryClick?: (categoryId: string) => void;
-}
-
-/** Which action (if any) is in flight for a given row. */
-function pendingKindForRow(
-  id: string,
-  pending: TransactionMutations["pending"],
-): TransactionPendingKind | null {
-  for (const kind of Object.keys(pending) as TransactionPendingKind[]) {
-    if (pending[kind] === id) return kind;
-  }
-  return null;
+  onOpenTransaction?: (transactionId: string) => void;
 }
 
 export function TransactionList({
@@ -42,6 +50,13 @@ export function TransactionList({
   hasActiveFilters,
   reviewOnly,
   mutations,
+  sort,
+  onSortChange,
+  isLoading = false,
+  selectedIds,
+  onToggleSelected,
+  onToggleAllVisible,
+  selectionDisabled = false,
   onCustomSplit,
   onEditMerchant,
   onEditCategory,
@@ -49,11 +64,12 @@ export function TransactionList({
   onCreateCategory,
   onMerchantClick,
   onCategoryClick,
+  onOpenTransaction,
 }: TransactionListProps) {
   const { data: merchantsData } = useQuery(
     orpc.merchants.getUserMerchants.queryOptions(),
   );
-  const merchants = merchantsData ?? [];
+  const merchants = useMemo(() => merchantsData ?? [], [merchantsData]);
 
   const suggestedMerchantByTransactionId = useMemo(() => {
     const map = new Map<string, MerchantWithKeywordsAndCategory>();
@@ -69,62 +85,266 @@ export function TransactionList({
     return map;
   }, [transactions, merchants]);
 
-  if (transactions.length === 0) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [activeRowId, setActiveRowId] = useState<string | null>(null);
+  const activeId =
+    activeRowId && transactions.some((tx) => tx.id === activeRowId)
+      ? activeRowId
+      : null;
+
+  const focusRowAt = useCallback(
+    (index: number) => {
+      const transaction = transactions[index];
+      const row = listRef.current?.querySelectorAll<HTMLElement>(
+        '[data-slot="management-table-row"]',
+      )[index];
+      if (!transaction || !row) return;
+      setActiveRowId(transaction.id);
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    },
+    [transactions],
+  );
+
+  const moveRow = useCallback(
+    (direction: 1 | -1) => {
+      const currentIndex = activeId
+        ? transactions.findIndex((transaction) => transaction.id === activeId)
+        : -1;
+      const nextIndex = getNextRowIndex(
+        currentIndex,
+        transactions.length,
+        direction,
+      );
+      if (nextIndex !== null) focusRowAt(nextIndex);
+    },
+    [activeId, transactions, focusRowAt],
+  );
+
+  const clearRowSelection = useCallback(() => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active.closest('[data-slot="management-table-row"]')
+    ) {
+      active.blur();
+    }
+    setActiveRowId(null);
+  }, []);
+
+  const keyboardNavigationEnabled =
+    Boolean(onOpenTransaction) && transactions.length > 0 && !isLoading;
+
+  useHotkey(
+    "J",
+    (event) => {
+      if (!keyboardNavigationEnabled) return;
+      if (!canUseScopedShortcut(event)) return;
+      moveRow(1);
+    },
+    { enabled: keyboardNavigationEnabled, ignoreInputs: true },
+  );
+
+  useHotkey(
+    "K",
+    (event) => {
+      if (!keyboardNavigationEnabled) return;
+      if (!canUseScopedShortcut(event)) return;
+      moveRow(-1);
+    },
+    { enabled: keyboardNavigationEnabled, ignoreInputs: true },
+  );
+
+  useHotkey(
+    "Escape",
+    (event) => {
+      if (!activeId) return;
+      if (!canUseScopedShortcut(event)) return;
+      clearRowSelection();
+    },
+    { enabled: Boolean(activeId), ignoreInputs: true },
+  );
+
+  if (isLoading) {
     return (
-      <EmptyState
-        compact
-        bordered={false}
-        title={
-          reviewOnly
-            ? "All caught up"
-            : hasActiveFilters
-              ? "No transactions match your filters"
-              : "No transactions yet"
-        }
-        description={
-          reviewOnly
-            ? "Every transaction has been reviewed."
-            : hasActiveFilters
-              ? "Try adjusting or clearing your search criteria."
-              : "Import or add a transaction to get started."
-        }
-      />
+      <div ref={listRef} className="min-w-0">
+        <ManagementTableFrame aria-label="Transactions" aria-busy="true">
+          <ManagementTableState
+            state="loading"
+            loadingLabel="Loading transactions"
+          />
+        </ManagementTableFrame>
+      </div>
     );
   }
 
-  return (
-    <div className="divide-y divide-border">
-      <div
-        className={cn(
-          "hidden bg-muted/40 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:grid sm:items-center",
-          LEDGER_GRID_COLUMNS,
-        )}
-      >
-        <span>Date</span>
-        <span>Merchant</span>
-        <span>Category</span>
-        <span>Notes</span>
-        <span className="text-right">Amount</span>
-        <span className="text-right">Actions</span>
+  if (transactions.length === 0) {
+    return (
+      <div ref={listRef} className="min-w-0">
+        <ManagementTableFrame aria-label="Transactions">
+          <ManagementTableState
+            state="empty"
+            title={
+              reviewOnly
+                ? "All caught up"
+                : hasActiveFilters
+                  ? "No transactions match your filters"
+                  : "No transactions yet"
+            }
+            description={
+              reviewOnly
+                ? "Every transaction has been reviewed."
+                : hasActiveFilters
+                  ? "Try adjusting or clearing your search criteria."
+                  : "Import or add a transaction to get started."
+            }
+          />
+        </ManagementTableFrame>
       </div>
-      {transactions.map((transaction) => (
-        <TransactionRow
-          key={transaction.id}
-          transaction={transaction}
-          suggestedMerchant={
-            suggestedMerchantByTransactionId.get(transaction.id) ?? null
-          }
-          pendingKind={pendingKindForRow(transaction.id, mutations.pending)}
-          mutations={mutations}
-          onCustomSplit={onCustomSplit}
-          onEditMerchant={onEditMerchant}
-          onEditCategory={onEditCategory}
-          onCreateMerchant={onCreateMerchant}
-          onCreateCategory={onCreateCategory}
-          onMerchantClick={onMerchantClick}
-          onCategoryClick={onCategoryClick}
-        />
-      ))}
+    );
+  }
+
+  const sortable = Boolean(onSortChange);
+  const selectionEnabled = Boolean(onToggleSelected && onToggleAllVisible);
+  const visibleCount = transactions.length;
+  const allVisibleSelected =
+    selectionEnabled &&
+    visibleCount > 0 &&
+    transactions.every((transaction) => selectedIds?.has(transaction.id));
+  const someVisibleSelected =
+    selectionEnabled &&
+    transactions.some((transaction) => selectedIds?.has(transaction.id));
+
+  return (
+    <div ref={listRef} className="min-w-0">
+      <span className="sr-only">
+        Use J and K to move between transactions, Enter to open details, and
+        Escape to clear the selected row.
+        {selectionEnabled
+          ? " Use the checkboxes to select visible rows for bulk actions."
+          : ""}
+      </span>
+      <ManagementTableFrame aria-label="Transactions">
+        <ManagementTable>
+          <ManagementTableHead>
+            <tr>
+              {selectionEnabled ? (
+                <ManagementTableHeaderCell className="w-10 px-0 text-center">
+                  <SelectionCheckbox
+                    label={
+                      allVisibleSelected
+                        ? `Clear selection of ${visibleCount} visible ${
+                            visibleCount === 1 ? "transaction" : "transactions"
+                          } on this page`
+                        : `Select all ${visibleCount} visible ${
+                            visibleCount === 1 ? "transaction" : "transactions"
+                          } on this page`
+                    }
+                    checked={Boolean(allVisibleSelected)}
+                    indeterminate={someVisibleSelected && !allVisibleSelected}
+                    disabled={selectionDisabled || visibleCount === 0}
+                    onChange={() => onToggleAllVisible?.()}
+                  />
+                </ManagementTableHeaderCell>
+              ) : null}
+              <ManagementTableHeaderCell
+                className="w-[6.5rem]"
+                sortDirection={
+                  sortable
+                    ? sort === "date"
+                      ? "descending"
+                      : "none"
+                    : undefined
+                }
+                onSort={onSortChange ? () => onSortChange("date") : undefined}
+                sortLabel="Sort by date, newest first"
+              >
+                Date
+              </ManagementTableHeaderCell>
+              <ManagementTableHeaderCell>Merchant</ManagementTableHeaderCell>
+              <ManagementTableHeaderCell className="w-[9rem]">
+                Category
+              </ManagementTableHeaderCell>
+              <ManagementTableHeaderCell className="w-[7.5rem]">
+                Notes
+              </ManagementTableHeaderCell>
+              <ManagementTableHeaderCell
+                align="right"
+                className="w-[9.5rem]"
+                sortDirection={
+                  sortable
+                    ? sort === "amount"
+                      ? "descending"
+                      : "none"
+                    : undefined
+                }
+                onSort={onSortChange ? () => onSortChange("amount") : undefined}
+                sortLabel="Sort by amount, largest first"
+              >
+                Amount
+              </ManagementTableHeaderCell>
+              <ManagementTableHeaderCell className="w-[9rem]">
+                Status
+              </ManagementTableHeaderCell>
+              <ManagementTableHeaderCell align="right" className="w-[6.5rem]">
+                Actions
+              </ManagementTableHeaderCell>
+            </tr>
+          </ManagementTableHead>
+          <ManagementTableBody>
+            {transactions.map((transaction) => (
+              <TransactionRow
+                key={transaction.id}
+                transaction={transaction}
+                suggestedMerchant={
+                  suggestedMerchantByTransactionId.get(transaction.id) ?? null
+                }
+                pendingKind={getPendingKindForTransaction(
+                  transaction.id,
+                  mutations.pending,
+                )}
+                mutations={mutations}
+                checked={Boolean(selectedIds?.has(transaction.id))}
+                onToggleChecked={
+                  onToggleSelected
+                    ? () => onToggleSelected(transaction.id)
+                    : undefined
+                }
+                selectionDisabled={selectionDisabled}
+                onCustomSplit={onCustomSplit}
+                onEditMerchant={onEditMerchant}
+                onEditCategory={onEditCategory}
+                onCreateMerchant={onCreateMerchant}
+                onCreateCategory={onCreateCategory}
+                onMerchantClick={onMerchantClick}
+                onCategoryClick={onCategoryClick}
+                selected={activeId === transaction.id}
+                onRowFocus={(transactionId) => setActiveRowId(transactionId)}
+                onNavigateRow={(transactionId, direction) => {
+                  const index = transactions.findIndex(
+                    (candidate) => candidate.id === transactionId,
+                  );
+                  if (index < 0) return;
+                  const nextIndex = getNextRowIndex(
+                    index,
+                    transactions.length,
+                    direction,
+                  );
+                  if (nextIndex !== null) focusRowAt(nextIndex);
+                }}
+                onOpenTransaction={
+                  onOpenTransaction
+                    ? (transactionId) => {
+                        setActiveRowId(transactionId);
+                        onOpenTransaction(transactionId);
+                      }
+                    : undefined
+                }
+              />
+            ))}
+          </ManagementTableBody>
+        </ManagementTable>
+      </ManagementTableFrame>
     </div>
   );
 }

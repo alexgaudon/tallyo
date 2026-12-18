@@ -21,6 +21,8 @@ interface SplitTransactionDialogProps {
   onOpenChange: (open: boolean) => void;
   transaction: Transaction | null;
   queryKey: readonly unknown[];
+  /** Called after a successful split, after the dialog closes. */
+  onSuccess?: () => void;
 }
 
 interface SplitItem {
@@ -46,6 +48,7 @@ export function SplitTransactionDialog({
   onOpenChange,
   transaction,
   queryKey,
+  onSuccess,
 }: SplitTransactionDialogProps) {
   const queryClient = useQueryClient();
   const [splits, setSplits] = useState<SplitItem[]>([
@@ -88,6 +91,7 @@ export function SplitTransactionDialog({
         queryClient.invalidateQueries({ queryKey });
         onOpenChange(false);
         resetSplits();
+        onSuccess?.();
       },
       onError: (error) => {
         setError(error.message);
@@ -172,7 +176,7 @@ export function SplitTransactionDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Split className="h-5 w-5" />
-            Split Transaction
+            Split transaction
           </DialogTitle>
           <DialogDescription>
             Split this {isExpense ? "expense" : "income"} into multiple parts
@@ -183,10 +187,10 @@ export function SplitTransactionDialog({
 
         <div className="space-y-4 py-4">
           {/* Original transaction summary */}
-          <div className="bg-muted/50 rounded-lg p-3 space-y-1">
+          <div className="space-y-1 rounded-lg bg-muted/50 p-3">
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">
-                Original Amount
+                Original amount
               </span>
               <CurrencyAmount
                 amount={originalAmount}
@@ -195,11 +199,11 @@ export function SplitTransactionDialog({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">
-                Remaining to Allocate
+                Remaining to allocate
               </span>
               <CurrencyAmount
                 amount={remainingCents * (isExpense ? -1 : 1)}
-                className={`font-semibold ${remainingCents === 0 ? "text-[var(--income)]" : "text-[var(--expense)]"}`}
+                className={`font-semibold ${remainingCents === 0 ? "text-income" : "text-expense"}`}
               />
             </div>
           </div>
@@ -213,7 +217,7 @@ export function SplitTransactionDialog({
               >
                 <div className="flex-1 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    <span className="text-xs font-medium text-muted-foreground">
                       Split {index + 1}
                     </span>
                     {splits.length > 2 && (
@@ -267,13 +271,13 @@ export function SplitTransactionDialog({
             onClick={handleAddSplit}
             className="w-full"
           >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Another Split
+            <Plus className="mr-2 h-4 w-4" />
+            Add another split
           </Button>
 
           {/* Error message */}
           {error && (
-            <div className="text-sm text-[var(--expense)] bg-[var(--expense-muted)] rounded-md px-3 py-2">
+            <div className="rounded-md bg-expense-muted px-3 py-2 text-sm text-expense">
               {error}
             </div>
           )}
@@ -305,7 +309,7 @@ export function SplitTransactionDialog({
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={!isValid || isPending}>
-            {isPending ? "Splitting..." : "Split Transaction"}
+            {isPending ? "Splitting..." : "Split transaction"}
           </Button>
         </DialogFooter>
       </DialogContent>

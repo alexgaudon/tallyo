@@ -12,6 +12,7 @@ export const viewSearchSchema = z.object({
   to: z.string().optional(),
   categories: z.array(z.string()).optional(),
   merchants: z.array(z.string()).optional(),
+  transactionId: z.string().optional(),
   q: z.string().optional(),
   review: z.enum(["all", "reviewed", "unreviewed"]).default("all"),
   noMerchant: z.boolean().optional(),
@@ -51,6 +52,7 @@ export function viewToFilter(search: ViewSearch, scope: ViewScope = "ledger") {
         : undefined,
     categories: search.categories?.length ? search.categories : undefined,
     merchants: search.merchants?.length ? search.merchants : undefined,
+    transactionId: search.transactionId || undefined,
     text: search.q || undefined,
     reviewState: search.review,
     withoutMerchant: search.noMerchant,
@@ -97,6 +99,7 @@ export function hasActiveViewFilters(search: ViewSearch): boolean {
     search.to ||
     search.categories?.length ||
     search.merchants?.length ||
+    search.transactionId ||
     search.q ||
     search.noMerchant ||
     search.side !== "all" ||
@@ -104,6 +107,144 @@ export function hasActiveViewFilters(search: ViewSearch): boolean {
     search.min !== undefined ||
     search.max !== undefined,
   );
+}
+
+/** Filters that live behind the advanced popover or mobile sheet. */
+export function countAdvancedViewFilters(search: ViewSearch): number {
+  return (
+    (search.categories?.length ?? 0) +
+    (search.merchants?.length ?? 0) +
+    (search.side !== "all" ? 1 : 0) +
+    (search.noMerchant ? 1 : 0) +
+    (search.min !== undefined ? 1 : 0) +
+    (search.max !== undefined ? 1 : 0)
+  );
+}
+
+/**
+ * Applies a filter or sort edit and resets pagination. Every control goes
+ * through this so changing any part of the view can never strand the reader
+ * on a page that no longer exists.
+ */
+export function updateViewSearch(
+  search: ViewSearch,
+  updates: Partial<ViewSearch>,
+): ViewSearch {
+  return { ...search, ...updates, page: 1 };
+}
+
+export interface ViewFilterChipDescriptor {
+  /** Stable React key; includes the value for multi-value filters. */
+  key: string;
+  label: string;
+  /** Patch passed to `updateViewSearch` to remove just this filter. */
+  clear: Partial<ViewSearch>;
+}
+
+export interface ViewFilterNames {
+  categories?: Record<string, string | undefined>;
+  merchants?: Record<string, string | undefined>;
+}
+
+function amountLabel(prefix: string, value: number) {
+  return `${prefix}: $${value}`;
+}
+
+/**
+ * Describes every active filter as a removable chip. Keeping this pure makes it
+ * easy to guarantee no URL-supported filter is hidden from the summary row.
+ */
+export function getViewFilterChips(
+  search: ViewSearch,
+  names: ViewFilterNames = {},
+): ViewFilterChipDescriptor[] {
+  const chips: ViewFilterChipDescriptor[] = [];
+
+  if (search.transactionId) {
+    chips.push({
+      key: "transactionId",
+      label: "Selected transaction",
+      clear: { transactionId: undefined },
+    });
+  }
+  if (search.q) {
+    chips.push({
+      key: "q",
+      label: `Search: ${search.q}`,
+      clear: { q: undefined },
+    });
+  }
+  if (search.from) {
+    chips.push({
+      key: "from",
+      label: `From ${search.from}`,
+      clear: { from: undefined },
+    });
+  }
+  if (search.to) {
+    chips.push({
+      key: "to",
+      label: `To ${search.to}`,
+      clear: { to: undefined },
+    });
+  }
+  if (search.review !== "all") {
+    chips.push({
+      key: "review",
+      label: search.review === "unreviewed" ? "To review" : "Reviewed",
+      clear: { review: "all" },
+    });
+  }
+  (search.categories ?? []).forEach((id, index) => {
+    const remaining = (search.categories ?? []).filter(
+      (_, itemIndex) => itemIndex !== index,
+    );
+    chips.push({
+      key: `category:${id}:${index}`,
+      label: `Category: ${names.categories?.[id] ?? id}`,
+      clear: { categories: remaining.length ? remaining : undefined },
+    });
+  });
+  (search.merchants ?? []).forEach((id, index) => {
+    const remaining = (search.merchants ?? []).filter(
+      (_, itemIndex) => itemIndex !== index,
+    );
+    chips.push({
+      key: `merchant:${id}:${index}`,
+      label: `Merchant: ${names.merchants?.[id] ?? id}`,
+      clear: { merchants: remaining.length ? remaining : undefined },
+    });
+  });
+  if (search.side !== "all") {
+    chips.push({
+      key: "side",
+      label: `Side: ${search.side === "income" ? "Income" : "Expense"}`,
+      clear: { side: "all" },
+    });
+  }
+  if (search.min !== undefined) {
+    chips.push({
+      key: "min",
+      label: amountLabel("Min", search.min),
+      clear: { min: undefined },
+    });
+  }
+  if (search.max !== undefined) {
+    chips.push({
+      key: "max",
+      label: amountLabel("Max", search.max),
+      clear: { max: undefined },
+    });
+  }
+  if (search.noMerchant) {
+    chips.push({
+      key: "noMerchant",
+      label: "No merchant",
+      clear: { noMerchant: undefined },
+    });
+  }
+
+  return chips;
 }
 
 /** Removes every filter while preserving pagination and ordering. */

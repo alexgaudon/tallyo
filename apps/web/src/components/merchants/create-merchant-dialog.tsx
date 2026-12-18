@@ -31,9 +31,10 @@ export function CreateMerchantDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Create New Merchant</DialogTitle>
+          <DialogTitle>Create new merchant</DialogTitle>
           <DialogDescription>
-            Create a new merchant with optional keywords and category.
+            Create a new merchant with optional matching aliases and a default
+            category.
           </DialogDescription>
         </DialogHeader>
         <MerchantForm

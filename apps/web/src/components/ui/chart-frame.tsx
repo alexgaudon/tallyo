@@ -24,6 +24,7 @@ export interface ChartFrameProps {
   emptyDescription?: ReactNode;
   children?: ReactNode;
   className?: string;
+  bodyClassName?: string;
 }
 
 /**
@@ -42,6 +43,7 @@ export function ChartFrame({
   emptyDescription,
   children,
   className,
+  bodyClassName,
 }: ChartFrameProps) {
   const id = useId();
   const titleId = title ? `${id}-title` : undefined;
@@ -104,7 +106,7 @@ export function ChartFrame({
         ) : (
           <div
             aria-labelledby={titleId}
-            className="min-w-0 flex-1 text-muted-foreground [&_svg]:max-w-full"
+            className={cn("min-w-0 flex-1 text-muted-foreground [&_svg]:max-w-full", bodyClassName)}
           >
             {children}
           </div>

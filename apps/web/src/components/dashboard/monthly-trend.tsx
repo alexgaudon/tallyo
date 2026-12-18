@@ -5,7 +5,7 @@ import { Chart } from "@tanstack/charts/react";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChartFrame } from "@/components/ui/chart-frame";
 import { useSession } from "@/lib/auth-client";
 import { formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
@@ -17,9 +17,32 @@ interface TrendRow {
   month: string;
   series: "Income" | "Expenses";
   amount: number;
+  partial: boolean;
 }
 
-const CHART_HEIGHT = 260;
+const CHART_HEIGHT = 272;
+const incomeFill = "color-mix(in srgb, var(--savings) 78%, var(--card))";
+const expenseFill = "color-mix(in srgb, var(--foreground) 48%, var(--card))";
+
+function useChartHeight() {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState(CHART_HEIGHT);
+  useEffect(() => {
+    if (!container) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry)
+        setHeight(
+          Math.min(
+            460,
+            Math.max(CHART_HEIGHT, Math.floor(entry.contentRect.height)),
+          ),
+        );
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [container]);
+  return { setContainer, height };
+}
 
 const compactCurrency = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -33,6 +56,7 @@ const compactCurrency = new Intl.NumberFormat("en-US", {
  * is month-to-date; its lower bar is expected and the legend says so.
  */
 export function MonthlyTrend({ months }: { months: 6 | 12 }) {
+  const { setContainer, height } = useChartHeight();
   const { data: session } = useSession();
   const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
   const { data, isLoading } = useQuery(
@@ -47,12 +71,14 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
           month: m.label,
           series: "Income" as const,
           amount: m.income,
+          partial: m.isPartial,
         },
         {
           monthKey: m.month,
           month: m.label,
           series: "Expenses" as const,
           amount: m.expenses,
+          partial: m.isPartial,
         },
       ]),
     [data],
@@ -75,6 +101,12 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
           y: "amount",
           z: "series",
           color: "series",
+          fill: (datum) => {
+            const fill = datum.series === "Income" ? incomeFill : expenseFill;
+            return datum.partial
+              ? `color-mix(in srgb, ${fill} 45%, var(--card))`
+              : fill;
+          },
           layout: group(),
           inset: 1,
           radius: { end: 3 },
@@ -88,12 +120,16 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
               .domain(monthOrder)
               .padding(0.24)
               .paddingOuter(0.08),
+          axis: {
+            tickLabels: { fill: "var(--muted-foreground)", fontSize: 11 },
+          },
         },
         y: {
           scale: scaleLinear,
           nice: true,
-          grid: true,
+          grid: { stroke: "var(--border)", strokeWidth: 1 },
           axis: {
+            tickLabels: { fill: "var(--muted-foreground)", fontSize: 11 },
             ticks: {
               format: (value: number) =>
                 `${formatValueWithPrivacy(compactCurrency.format(value / 100), isPrivacyMode)}`,
@@ -103,7 +139,7 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
       },
       color: {
         domain: ["Income", "Expenses"],
-        range: ["var(--income)", "var(--expense)"],
+        range: [incomeFill, expenseFill],
       },
       tooltip: {
         use: tooltip,
@@ -114,12 +150,14 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
             parseISO(`${point.datum.monthKey}-01`),
             "MMMM yyyy",
           );
-          const rowsForMonth = points.map((p) => ({
-            label: p.datum.series,
-            value: `${formatValueWithPrivacy(formatCurrency(p.datum.amount), isPrivacyMode)}`,
-          }));
+          const rowsForMonth = rows
+            .filter((row) => row.monthKey === point.datum.monthKey)
+            .map((row) => ({
+              label: row.series,
+              value: `${formatValueWithPrivacy(formatCurrency(row.amount), isPrivacyMode)}`,
+            }));
           return {
-            title,
+            title: point.datum.partial ? `${title} · Month to date` : title,
             color: point.color,
             rows: rowsForMonth,
           };
@@ -130,6 +168,8 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
 
   return (
     <ChartFrame
+      className="h-full"
+      bodyClassName="flex min-h-0 flex-col"
       isLoading={isLoading}
       isEmpty={isEmpty}
       emptyTitle="No trend data yet"
@@ -137,27 +177,44 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
       legend={
         <>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-income" />
+            <span
+              className="size-2.5 rounded-sm"
+              style={{ background: incomeFill }}
+            />
             Income
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-expense" />
+            <span
+              className="size-2.5 rounded-sm"
+              style={{ background: expenseFill }}
+            />
             Expenses
           </span>
           {hasPartialMonth ? (
-            <span className="text-muted-foreground/70">
-              The current month is month-to-date
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="size-2.5 rounded-sm border border-current opacity-70"
+              />
+              Lighter bars: month to date
             </span>
           ) : null}
         </>
       }
     >
       {definition ? (
-        <Chart
-          definition={definition}
-          height={CHART_HEIGHT}
-          ariaLabel="Monthly income and expenses trend"
-        />
+        <div
+          ref={setContainer}
+          className="relative min-h-[272px] max-h-[460px] flex-1"
+        >
+          <div className="absolute inset-x-0 top-0">
+            <Chart
+              definition={definition}
+              height={height}
+              ariaLabel="Monthly income and expenses trend"
+            />
+          </div>
+        </div>
       ) : null}
     </ChartFrame>
   );

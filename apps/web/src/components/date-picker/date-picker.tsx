@@ -57,7 +57,11 @@ export default function DatePicker({
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto max-w-[100vw] p-0" align="start">
+      <PopoverContent
+        className="w-auto max-w-[100vw] p-0"
+        align="start"
+        aria-label="Choose a date"
+      >
         <Calendar
           autoFocus
           mode="single"

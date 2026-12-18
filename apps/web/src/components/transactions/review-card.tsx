@@ -201,7 +201,9 @@ export function ReviewCard({
         <div className="flex items-center gap-2">
           <Button
             className="h-11 flex-1"
-            disabled={isReviewDisabled}
+            disabled={
+              isReviewDisabled || mutations.pending.review === transaction.id
+            }
             onClick={() => mutations.toggleReviewed({ id: transaction.id })}
           >
             Mark as reviewed

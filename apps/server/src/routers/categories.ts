@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { category, transaction } from "@/db/schema";
 import { db } from "../db";
+import { getCategoryParentError } from "../lib/category-hierarchy";
 import { logger } from "../lib/logger";
 import { protectedProcedure } from "../lib/orpc";
 
@@ -225,33 +226,37 @@ export const categoriesRouter = {
     )
     .handler(async ({ context, input }) => {
       try {
-        // Check for circular reference in parent category (edge case)
-        if (input.parentCategoryId === input.id) {
-          logger.error("Circular reference detected in category update", {
-            metadata: {
-              userId: context.session?.user?.id,
-              categoryId: input.id,
-              parentCategoryId: input.parentCategoryId,
-            },
+        // Validate any parent change against the user's complete category graph
+        // so a category can never be moved under itself or a descendant.
+        if (input.parentCategoryId) {
+          const hierarchy = await db
+            .select({
+              id: category.id,
+              parentCategoryId: category.parentCategoryId,
+            })
+            .from(category)
+            .where(eq(category.userId, context.session?.user?.id));
+
+          const parentError = getCategoryParentError({
+            categoryId: input.id,
+            parentCategoryId: input.parentCategoryId,
+            categories: hierarchy,
           });
-          throw new Error("Category cannot be its own parent");
+
+          if (parentError) {
+            logger.error("Invalid category parent on update", {
+              metadata: {
+                userId: context.session?.user?.id,
+                categoryId: input.id,
+                parentCategoryId: input.parentCategoryId,
+                reason: parentError,
+              },
+            });
+            throw new Error(parentError);
+          }
         }
 
         const { id, ...updateData } = input;
-
-        // Validate the parent category exists and belongs to this user
-        if (updateData.parentCategoryId) {
-          const parentCategory = await db.query.category.findFirst({
-            where: and(
-              eq(category.id, updateData.parentCategoryId),
-              eq(category.userId, context.session?.user?.id),
-            ),
-          });
-
-          if (!parentCategory) {
-            throw new Error("Parent category not found");
-          }
-        }
 
         const updatedCategory = await db
           .update(category)
