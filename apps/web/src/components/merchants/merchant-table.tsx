@@ -358,11 +358,7 @@ export function MerchantTable({
                         {merchant.recommendedCategory.name}
                       </span>
                     ) : (
-                      <Badge
-                        variant="warning"
-                        className="text-[10px]"
-                        aria-label="No default category"
-                      >
+                      <Badge variant="warning" aria-label="No default category">
                         Not set
                       </Badge>
                     )}

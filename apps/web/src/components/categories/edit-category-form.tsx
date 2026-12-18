@@ -115,7 +115,7 @@ export function EditCategoryForm({
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Category Name</FormLabel>
+              <FormLabel>Category name</FormLabel>
               <FormControl>
                 <Input
                   placeholder="Enter category name"
@@ -133,7 +133,7 @@ export function EditCategoryForm({
           name="icon"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Icon (Optional)</FormLabel>
+              <FormLabel>Icon (optional)</FormLabel>
               <FormControl>
                 <IconPicker
                   value={field.value}
@@ -145,13 +145,13 @@ export function EditCategoryForm({
           )}
         />
 
-        <div className="grid grid-cols-3">
+        <div className="space-y-4">
           <FormField
             control={form.control}
             name="parentCategoryId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Parent Category (Optional)</FormLabel>
+                <FormLabel>Parent category (optional)</FormLabel>
                 <Select
                   onValueChange={field.onChange}
                   value={field.value ?? "none"}
@@ -175,47 +175,49 @@ export function EditCategoryForm({
             )}
           />
 
-          <FormField
-            control={form.control}
-            name="treatAsIncome"
-            render={({ field }) => (
-              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                <div className="space-y-0.5">
-                  <FormLabel className="text-base">Treat as Income</FormLabel>
-                </div>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </FormItem>
-            )}
-          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField
+              control={form.control}
+              name="treatAsIncome"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-base">Treat as income</FormLabel>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
-          <FormField
-            control={form.control}
-            name="hideFromInsights"
-            render={({ field }) => (
-              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                <div className="space-y-0.5">
-                  <FormLabel className="text-base">
-                    Hide from Insights
-                  </FormLabel>
-                </div>
-                <FormControl>
-                  <Switch
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                </FormControl>
-              </FormItem>
-            )}
-          />
+            <FormField
+              control={form.control}
+              name="hideFromInsights"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-base">
+                      Hide from insights
+                    </FormLabel>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          </div>
         </div>
 
         <Button type="submit" className="w-full">
-          Update Category
+          Update category
         </Button>
       </form>
     </Form>

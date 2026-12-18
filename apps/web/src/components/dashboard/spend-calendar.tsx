@@ -128,7 +128,7 @@ export function SpendCalendar({ month }: { month: string }) {
                   !cell.isFuture &&
                     cell.intensity === 0 &&
                     "bg-muted/50 text-muted-foreground/80",
-                  cell.intensity >= 3 && "text-white/90",
+                  cell.intensity >= 3 && "text-background/90",
                   cell.intensity > 0 &&
                     cell.intensity < 3 &&
                     "text-foreground/90",

@@ -122,8 +122,8 @@ export function CurrencyAmount({
       className={cn(
         "font-mono tabular-nums truncate",
         "flex items-center",
-        showColor && animatedAmount < 0 && "text-[var(--expense)]",
-        showColor && animatedAmount > 0 && "text-[var(--income)]",
+        showColor && animatedAmount < 0 && "text-expense",
+        showColor && animatedAmount > 0 && "text-income",
         isAnimating && "transition-all duration-75 ease-out",
         className,
       )}

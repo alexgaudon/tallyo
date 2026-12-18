@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { CategoryTreeTable } from "@/components/categories/category-tree-table";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
 import { EditCategoryDialog } from "@/components/categories/edit-category-dialog";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader, pageContentWidth } from "@/components/layout/page-header";
 import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dialog";
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
 import { MerchantDetailDrawer } from "@/components/merchants/merchant-detail-drawer";
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { useSession } from "@/lib/auth-client";
 import { DEFAULT_MERCHANT_SORT, type MerchantSort } from "@/lib/taxonomy";
+import { cn } from "@/lib/utils";
 import { orpc, queryClient } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_app/taxonomy")({
@@ -189,7 +190,7 @@ function RouteComponent() {
     <div className="min-h-full">
       <PageHeader title="Taxonomy" />
 
-      <div className="mx-auto max-w-screen-2xl space-y-4 px-4 py-8 lg:px-8">
+      <div className={cn(pageContentWidth, "space-y-4 py-5 sm:py-6")}>
         <TaxonomyTabs
           activeTab={tab}
           onTabChange={setTab}
@@ -303,7 +304,7 @@ function RouteComponent() {
       >
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Merge Merchant</DialogTitle>
+            <DialogTitle>Merge merchant</DialogTitle>
           </DialogHeader>
           {mergeMerchant ? (
             <MergeMerchantForm

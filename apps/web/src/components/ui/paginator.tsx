@@ -55,10 +55,10 @@ export function Paginator({
         </Button>
 
         <div className="flex flex-col items-center">
-          <span className="text-sm font-medium">
+          <span className="text-sm font-medium tabular-nums">
             Page {pagination.page} of {pagination.totalPages}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground tabular-nums">
             {pagination.total} items
           </span>
         </div>
@@ -110,7 +110,7 @@ export function Paginator({
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="text-sm text-muted-foreground">
+          <span className="text-sm text-muted-foreground tabular-nums">
             Page {pagination.page} of {pagination.totalPages}
           </span>
           <Button
@@ -143,7 +143,7 @@ export function Paginator({
           </SelectContent>
         </Select>
       </div>
-      <div className="hidden sm:block text-sm text-muted-foreground">
+      <div className="hidden text-sm text-muted-foreground tabular-nums sm:block">
         {pagination.total} total items
       </div>
     </div>

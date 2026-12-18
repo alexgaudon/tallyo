@@ -50,7 +50,10 @@ export function Panel({
             {title && (
               <h2
                 id={titleId}
-                className={variant === "dashboard" ? "text-base font-semibold text-foreground" : "text-xs font-semibold tracking-[0.14em] uppercase text-muted-foreground"}
+                className={cn(
+                  "font-semibold text-foreground",
+                  variant === "dashboard" ? "text-base" : "text-sm",
+                )}
               >
                 {title}
               </h2>

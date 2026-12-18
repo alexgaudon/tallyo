@@ -101,7 +101,7 @@ export function TransactionsLens({
     return (
       <DialogPrimitive.Root open onOpenChange={handleOpenChange}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="motion-fade fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" />
+          <DialogPrimitive.Overlay className="motion-fade fixed inset-0 z-50 bg-overlay/40 backdrop-blur-sm" />
           <DialogPrimitive.Content
             data-slot="transactions-lens"
             aria-describedby={undefined}
@@ -130,7 +130,7 @@ export function TransactionsLens({
       shouldScaleBackground={false}
     >
       <DrawerPrimitive.Portal>
-        <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-sm" />
         <DrawerPrimitive.Content
           data-slot="transactions-lens"
           // Fixed to the layout viewport (inset-0) rather than h-dvh: on iOS the

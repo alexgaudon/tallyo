@@ -231,7 +231,7 @@ export function RecurringOccurrences() {
             >
               <h3
                 id={`occurrences-${days}-${group.date}`}
-                className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase"
+                className="text-xs font-semibold text-muted-foreground tabular-nums"
               >
                 <time dateTime={group.date}>
                   {format(parseISO(group.date), "EEE, MMM d, yyyy")}

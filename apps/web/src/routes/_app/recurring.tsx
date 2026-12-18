@@ -236,9 +236,9 @@ function RouteComponent() {
               }}
               aria-pressed={view === option}
               className={cn(
-                "min-h-9 cursor-pointer rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
+                "min-h-11 cursor-pointer rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-9",
                 view === option
-                  ? "bg-card text-foreground"
+                  ? "bg-card text-foreground shadow-soft"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >

@@ -123,7 +123,7 @@ export function MergeMerchantForm({
           name="targetMerchantId"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Target Merchant</FormLabel>
+              <FormLabel>Target merchant</FormLabel>
               <FormControl>
                 <EntitySelect
                   value={field.value}
@@ -148,7 +148,7 @@ export function MergeMerchantForm({
           disabled={isPending}
           variant="destructive"
         >
-          {isPending ? "Merging..." : "Merge Merchant"}
+          {isPending ? "Merging..." : "Merge merchant"}
         </Button>
       </form>
     </Form>

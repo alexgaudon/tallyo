@@ -142,7 +142,7 @@ export function MerchantForm({
           name="name"
           render={({ field }) => (
             <FormItem className="w-full">
-              <FormLabel>Merchant Name</FormLabel>
+              <FormLabel>Merchant name</FormLabel>
               <FormControl>
                 <Input
                   placeholder="Enter merchant name"
@@ -161,7 +161,7 @@ export function MerchantForm({
           name="recommendedCategoryId"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Recommended Category (Optional)</FormLabel>
+              <FormLabel>Recommended category (optional)</FormLabel>
               <FormControl>
                 <CategorySelect
                   allowNull
@@ -181,7 +181,7 @@ export function MerchantForm({
           name="keywords"
           render={({ field }) => (
             <FormItem className="w-full">
-              <FormLabel>Aliases / keywords (Optional)</FormLabel>
+              <FormLabel>Aliases / keywords (optional)</FormLabel>
               <FormControl>
                 <KeywordPills
                   value={field.value}
@@ -197,7 +197,7 @@ export function MerchantForm({
 
         <div className="flex flex-col gap-2">
           <Button type="submit" className="w-full">
-            {merchant ? "Update Merchant" : "Create Merchant"}
+            {merchant ? "Update merchant" : "Create merchant"}
           </Button>
           {merchant && (
             <Button

@@ -33,7 +33,7 @@ function AlertDialogOverlay({
   return (
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
-      className={cn("motion-fade fixed inset-0 z-50 bg-black/50", className)}
+      className={cn("motion-fade fixed inset-0 z-50 bg-overlay/50", className)}
       {...props}
     />
   );

@@ -137,7 +137,7 @@ export function CreateTransactionForm({ callback }: { callback?: () => void }) {
             name="transactionDetails"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Transaction Details</FormLabel>
+                <FormLabel>Transaction details</FormLabel>
                 <FormControl>
                   <Input
                     placeholder="Enter transaction details"
@@ -218,7 +218,7 @@ export function CreateTransactionForm({ callback }: { callback?: () => void }) {
             name="merchantId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Merchant (Optional)</FormLabel>
+                <FormLabel>Merchant (optional)</FormLabel>
                 <FormControl>
                   <MerchantSelect
                     value={field.value}
@@ -237,7 +237,7 @@ export function CreateTransactionForm({ callback }: { callback?: () => void }) {
             name="categoryId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Category (Optional)</FormLabel>
+                <FormLabel>Category (optional)</FormLabel>
                 <FormControl>
                   <CategorySelect
                     value={field.value}
@@ -257,7 +257,7 @@ export function CreateTransactionForm({ callback }: { callback?: () => void }) {
           name="notes"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Notes (Optional)</FormLabel>
+              <FormLabel>Notes (optional)</FormLabel>
               <FormControl>
                 <Textarea
                   placeholder="Add notes..."
@@ -271,7 +271,7 @@ export function CreateTransactionForm({ callback }: { callback?: () => void }) {
         />
 
         <Button type="submit" className="w-full" disabled={isPending}>
-          {isPending ? "Creating..." : "Create Transaction"}
+          {isPending ? "Creating..." : "Create transaction"}
         </Button>
       </form>
     </Form>

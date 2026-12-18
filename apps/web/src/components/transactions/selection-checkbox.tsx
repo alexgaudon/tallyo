@@ -40,7 +40,7 @@ export function SelectionCheckbox({
         disabled={disabled}
         aria-label={label}
         onChange={(event) => onChange(event.target.checked)}
-        className="size-4 cursor-pointer rounded border-border accent-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed"
+        className="size-4 cursor-pointer rounded border-border accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed"
       />
     </label>
   );

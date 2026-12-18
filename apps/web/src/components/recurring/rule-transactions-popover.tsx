@@ -90,12 +90,14 @@ export function RuleTransactionsPopover({
         </PopoverAnchor>
       )}
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
-        <div className="flex items-center justify-between border-b border-border/40 px-3 py-2">
-          <span className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2">
+          <span className="text-sm font-semibold text-foreground">
             {filterByMerchant ? rule.merchantName : rule.categoryName}{" "}
             transactions
           </span>
-          <span className="text-xs text-muted-foreground">{total} total</span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {total} total
+          </span>
         </div>
 
         {isLoading ? (
@@ -113,7 +115,7 @@ export function RuleTransactionsPopover({
                 key={tx.id}
                 className="flex items-center gap-2 px-3 py-2 transition-soft hover:bg-muted/40"
               >
-                <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                <span className="w-20 shrink-0 text-xs text-muted-foreground tabular-nums">
                   {format(parseISO(tx.date), "MMM d, yyyy")}
                 </span>
                 <span
@@ -138,7 +140,7 @@ export function RuleTransactionsPopover({
             search={linkSearch}
             className="text-xs text-muted-foreground underline-offset-4 transition-soft hover:text-foreground hover:underline"
           >
-            Open in Transactions →
+            Open in transactions →
           </Link>
         </div>
       </PopoverContent>

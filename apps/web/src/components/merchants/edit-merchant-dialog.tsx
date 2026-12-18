@@ -41,7 +41,7 @@ export function EditMerchantDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Edit Merchant</DialogTitle>
+          <DialogTitle>Edit merchant</DialogTitle>
           <DialogDescription>
             Update merchant name, default category, and matching aliases.
           </DialogDescription>

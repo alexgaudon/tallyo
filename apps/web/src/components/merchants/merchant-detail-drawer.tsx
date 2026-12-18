@@ -44,9 +44,7 @@ function DetailSection({
 }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-xs font-semibold tracking-[0.12em] uppercase text-muted-foreground">
-        {title}
-      </h3>
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -171,11 +169,7 @@ export function MerchantDetailDrawer({
                   {merchant.recommendedCategory ? (
                     merchant.recommendedCategory.name
                   ) : (
-                    <Badge
-                      variant="warning"
-                      className="text-[10px]"
-                      aria-label="No default category"
-                    >
+                    <Badge variant="warning" aria-label="No default category">
                       Not set
                     </Badge>
                   )}
@@ -217,7 +211,7 @@ export function MerchantDetailDrawer({
               <ul className="flex flex-wrap gap-1.5">
                 {merchant.keywords.map((keyword) => (
                   <li key={keyword.id}>
-                    <Badge variant="outline" className="text-[11px]">
+                    <Badge variant="outline" className="text-xs">
                       {keyword.keyword}
                     </Badge>
                   </li>
@@ -241,9 +235,9 @@ export function MerchantDetailDrawer({
               <ul className="flex flex-wrap gap-1.5">
                 {terms.map((term, index) => (
                   <li key={`${term.source}-${term.term}-${index}`}>
-                    <Badge variant="outline" className="gap-1.5 text-[11px]">
+                    <Badge variant="outline" className="gap-1.5 text-xs">
                       <span>{term.term}</span>
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         {term.source === "name" ? "name" : "alias"} ·{" "}
                         {term.mode === "exact" ? "exact" : "contains"}
                       </span>
@@ -299,7 +293,7 @@ export function MerchantDetailDrawer({
                     </div>
                     <Badge
                       variant={rule.isActive ? "success" : "outline"}
-                      className="text-[10px]"
+                      className="text-xs"
                     >
                       {rule.isActive ? "Active" : "Paused"}
                     </Badge>

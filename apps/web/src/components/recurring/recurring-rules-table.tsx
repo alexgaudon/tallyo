@@ -360,7 +360,6 @@ function RecurringRuleRow({
       selected={highlighted}
       className={cn(
         "grid scroll-mt-20 grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 @min-[60rem]:h-14 @min-[60rem]:items-center @min-[60rem]:gap-0 @min-[60rem]:px-0 @min-[60rem]:py-0 @min-[60rem]:[&>td]:py-1.5",
-        !rule.isActive && "opacity-60",
         highlighted && "ring-1 ring-inset ring-primary/30",
       )}
     >
@@ -411,7 +410,7 @@ function RecurringRuleRow({
             <time dateTime={rule.nextOccurrenceDate}>
               {format(parseISO(rule.nextOccurrenceDate), "MMM d, yyyy")}
             </time>
-            <span className="ml-1.5 text-foreground/70">
+            <span className="ml-1.5 text-muted-foreground">
               {occurrenceCountdown(rule.nextOccurrenceDate)}
             </span>
           </span>
@@ -524,7 +523,7 @@ function RecurringRuleRow({
         <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete Recurring Rule</AlertDialogTitle>
+              <AlertDialogTitle>Delete recurring rule</AlertDialogTitle>
             </AlertDialogHeader>
             <AlertDialogDescription>
               This removes the forecast for "{rule.name}". No transactions are

@@ -631,9 +631,7 @@ function AdvancedFilters({
         className="w-[22rem] max-w-[calc(100vw-2rem)] p-4"
       >
         <div className="space-y-4">
-          <p className="text-xs font-semibold tracking-[0.14em] uppercase text-muted-foreground">
-            More filters
-          </p>
+          <p className="text-sm font-semibold text-foreground">More filters</p>
           {fields}
         </div>
       </PopoverContent>
@@ -946,7 +944,7 @@ function ViewControlsForm({
               onClick={onClear}
             >
               <X className="h-3.5 w-3.5" />
-              Clear
+              Clear filters
             </Button>
           ) : null}
         </div>

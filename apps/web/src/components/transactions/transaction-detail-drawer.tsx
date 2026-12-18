@@ -465,7 +465,7 @@ export function TransactionDetailDrawer({
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Transaction</AlertDialogTitle>
+            <AlertDialogTitle>Delete transaction</AlertDialogTitle>
           </AlertDialogHeader>
           <AlertDialogDescription>
             Are you sure you want to delete this transaction?
@@ -606,7 +606,7 @@ export function TransactionDetailDrawer({
                         "Review this transaction to finish processing it.")}
                   </p>
                   {reviewNavigation ? (
-                    <p className="text-[11px] text-muted-foreground/80">
+                    <p className="text-xs text-muted-foreground">
                       {transaction.reviewed
                         ? "N next unreviewed · Esc close"
                         : "R mark reviewed · N next unreviewed · Esc close"}

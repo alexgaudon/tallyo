@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { BuildIdentifier } from "@/components/build-identifier";
 import DatePicker from "@/components/date-picker/date-picker";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader, pageContentWidth } from "@/components/layout/page-header";
 import { ConfirmPassword } from "@/components/settings/confirm-password";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { useUpdateSettings } from "@/hooks/use-update-settings";
 import { useSession } from "@/lib/auth-client";
 import { getPayCycle } from "@/lib/pay-cycle";
+import { cn } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/_app/settings")({
@@ -121,7 +122,9 @@ function RouteComponent() {
 
       <PageHeader title="Settings" />
 
-      <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
+      <div
+        className={cn(pageContentWidth, "space-y-4 py-5 sm:space-y-6 sm:py-6")}
+      >
         <Panel
           title="Display name"
           description="Choose the name shown across the app. Leave it empty to use your Discord name."
@@ -486,7 +489,12 @@ function RouteComponent() {
           </div>
         </Panel>
 
-        <BuildIdentifier className="px-1" />
+        <Panel
+          title="Build information"
+          description="Technical details to share with support when reporting an issue."
+        >
+          <BuildIdentifier />
+        </Panel>
       </div>
     </div>
   );

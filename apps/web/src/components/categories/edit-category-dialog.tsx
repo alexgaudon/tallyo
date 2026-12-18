@@ -39,7 +39,7 @@ export function EditCategoryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Edit Category</DialogTitle>
+          <DialogTitle>Edit category</DialogTitle>
           <DialogDescription>
             Update category information, parent category, and settings.
           </DialogDescription>

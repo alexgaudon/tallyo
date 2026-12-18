@@ -1,31 +1,38 @@
 import { Link } from "@tanstack/react-router";
+import { pageContentWidth } from "@/components/layout/page-header";
+import { cn } from "@/lib/utils";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
-  const buildTime = import.meta.env.VITE_BUILD_TIME || new Date().toISOString();
 
   return (
-    <footer className="border-t border-border/60 bg-background hidden md:block">
-      <div className="mx-auto max-w-screen-2xl px-4 py-6 lg:px-8">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <div className="flex items-center space-x-4">
-            <span className="font-medium text-foreground">
-              © {currentYear} Tallyo
-            </span>
-            <Link to="/terms" className="hover:text-foreground transition-soft">
-              Terms
-            </Link>
-            <Link
-              to="/privacy"
-              className="hover:text-foreground transition-soft"
-            >
-              Privacy Policy
-            </Link>
-          </div>
-          <div className="text-xs text-muted-foreground/60">
-            Built on: {new Date(buildTime).toISOString()}
-          </div>
-        </div>
+    <footer
+      data-slot="footer"
+      className="border-t border-border/60 bg-background"
+    >
+      <div
+        className={cn(
+          pageContentWidth,
+          "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] text-xs text-muted-foreground sm:py-4",
+        )}
+      >
+        <span className="inline-flex min-h-11 items-center font-medium text-foreground sm:min-h-0">
+          © {currentYear} Tallyo
+        </span>
+        <nav aria-label="Legal" className="flex flex-wrap items-center gap-x-4">
+          <Link
+            to="/terms"
+            className="inline-flex min-h-11 items-center rounded-md transition-soft hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-8"
+          >
+            Terms
+          </Link>
+          <Link
+            to="/privacy"
+            className="inline-flex min-h-11 items-center rounded-md transition-soft hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-8"
+          >
+            Privacy Policy
+          </Link>
+        </nav>
       </div>
     </footer>
   );

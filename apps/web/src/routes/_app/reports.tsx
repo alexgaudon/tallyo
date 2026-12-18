@@ -356,11 +356,11 @@ function SummaryStat({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-1 rounded-lg bg-muted/50 p-4 text-center">
-      <div className="text-2xl font-semibold text-foreground">{children}</div>
-      <div className="text-xs uppercase tracking-wider text-muted-foreground">
-        {label}
+    <div className="flex flex-col items-center justify-center gap-1 rounded-lg border border-border/60 bg-muted/30 p-4 text-center">
+      <div className="text-2xl font-semibold tabular-nums text-foreground">
+        {children}
       </div>
+      <div className="text-xs font-medium text-muted-foreground">{label}</div>
     </div>
   );
 }

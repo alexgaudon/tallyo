@@ -110,7 +110,7 @@ function RouteComponent() {
               </DialogTrigger>
               <DialogContent className="sm:max-w-[620px]">
                 <DialogHeader>
-                  <DialogTitle>Create New Transaction</DialogTitle>
+                  <DialogTitle>Create new transaction</DialogTitle>
                   <DialogDescription>
                     Add a new transaction to your records.
                   </DialogDescription>

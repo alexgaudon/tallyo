@@ -81,13 +81,13 @@ export function TaxonomyTabs({
             onClick={() => onTabChange(tab)}
             onKeyDown={handleKeyDown}
             className={cn(
-              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium capitalize transition-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-9",
+              "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium transition-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-h-9",
               selected
-                ? "bg-background text-foreground shadow-sm"
+                ? "bg-card text-foreground shadow-soft"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <span>{tab}</span>
+            <span>{tab === "merchants" ? "Merchants" : "Categories"}</span>
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.5 text-[11px] tabular-nums",

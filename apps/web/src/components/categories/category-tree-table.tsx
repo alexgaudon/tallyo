@@ -331,7 +331,6 @@ export function CategoryTreeTable({
                     <div className="flex flex-wrap gap-1">
                       <Badge
                         variant={category.treatAsIncome ? "success" : "outline"}
-                        className="text-[10px]"
                       >
                         {category.treatAsIncome ? "Income" : "Expense"}
                       </Badge>
@@ -339,7 +338,7 @@ export function CategoryTreeTable({
                         variant={
                           category.hideFromInsights ? "outline" : "secondary"
                         }
-                        className="gap-1 text-[10px]"
+                        className="gap-1"
                       >
                         {category.hideFromInsights ? (
                           <EyeOffIcon className="h-3 w-3" aria-hidden="true" />

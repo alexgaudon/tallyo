@@ -351,7 +351,7 @@ export const TransactionRow = memo(function TransactionRow({
             />
           )}
           {isSplit && (
-            <Badge variant="outline" className="px-1 py-0 text-[10px]">
+            <Badge variant="outline" className="px-1 py-0">
               Split
             </Badge>
           )}
@@ -701,7 +701,7 @@ export const TransactionRow = memo(function TransactionRow({
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Delete Transaction</AlertDialogTitle>
+                  <AlertDialogTitle>Delete transaction</AlertDialogTitle>
                 </AlertDialogHeader>
                 <AlertDialogDescription>
                   Are you sure you want to delete this transaction?

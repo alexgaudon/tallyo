@@ -495,7 +495,7 @@ export function RecordDrawer({
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogPortal data-slot="record-drawer-portal">
-          <DialogOverlay className="bg-black/40" />
+          <DialogOverlay className="bg-overlay/40" />
           <DialogPrimitive.Content
             data-slot="record-drawer-content"
             data-record-drawer="desktop"
