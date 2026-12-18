@@ -1,67 +1,29 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { format } from "date-fns";
-import type { LucideIcon } from "lucide-react";
-import * as LucideIcons from "lucide-react";
-import {
-  EyeOffIcon,
-  FolderIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { CategoryTreeTable } from "@/components/categories/category-tree-table";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
 import { EditCategoryDialog } from "@/components/categories/edit-category-dialog";
 import { PageHeader } from "@/components/layout/page-header";
-import { MerchantDetailDrawer } from "@/components/merchants/merchant-detail-drawer";
-import { MerchantTable } from "@/components/merchants/merchant-table";
 import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dialog";
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
+import { MerchantDetailDrawer } from "@/components/merchants/merchant-detail-drawer";
+import { MerchantTable } from "@/components/merchants/merchant-table";
 import { MergeMerchantForm } from "@/components/merchants/merge-merchant-form";
 import {
   TaxonomyTabs,
   type TaxonomyTab,
 } from "@/components/taxonomy/taxonomy-tabs";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  ManagementTableFrame,
-  ManagementTableState,
-} from "@/components/ui/management-table";
-import {
-  ManagementToolbar,
-  ManagementToolbarSearch,
-} from "@/components/ui/management-toolbar";
 import { useSession } from "@/lib/auth-client";
 import { DEFAULT_MERCHANT_SORT, type MerchantSort } from "@/lib/taxonomy";
-import { cn, formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import { orpc, queryClient } from "@/utils/orpc";
-
-type Category = Awaited<
-  ReturnType<typeof orpc.categories.getUserCategories.call>
->["categories"][number];
-type CategoryUsage = Awaited<
-  ReturnType<typeof orpc.categories.getCategoryUsage.call>
->[number];
 
 export const Route = createFileRoute("/_app/taxonomy")({
   component: RouteComponent,
@@ -82,137 +44,6 @@ export const Route = createFileRoute("/_app/taxonomy")({
       queryClient.ensureQueryData(orpc.recurring.list.queryOptions()),
     ]),
 });
-
-function formatLastUsed(value: string | null) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return format(date, "MMM d, yyyy");
-}
-
-function usageSummary(
-  count: number,
-  totalAmount: number,
-  lastTransactionDate: string | null,
-  isPrivacyMode: boolean,
-) {
-  if (count === 0) return "No activity yet";
-  const parts = [
-    `${count} ${count === 1 ? "transaction" : "transactions"}`,
-    formatValueWithPrivacy(formatCurrency(totalAmount), isPrivacyMode),
-  ];
-  const lastUsed = formatLastUsed(lastTransactionDate);
-  if (lastUsed) parts.push(`last ${lastUsed}`);
-  return parts.join(" · ");
-}
-
-function DeleteEntityButton({
-  label,
-  onConfirm,
-}: {
-  label: string;
-  onConfirm: () => Promise<void>;
-}) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-destructive"
-          aria-label={`Delete ${label}`}
-        >
-          <Trash2Icon className="h-4 w-4" />
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete {label}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This action cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => onConfirm()}>
-            Delete
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-function CategoryRow({
-  category,
-  usage,
-  isPrivacyMode,
-  onEdit,
-  onDelete,
-}: {
-  category: Category;
-  usage?: CategoryUsage;
-  isPrivacyMode: boolean;
-  onEdit: () => void;
-  onDelete: () => Promise<void>;
-}) {
-  const Icon = category.icon
-    ? (LucideIcons[category.icon as keyof typeof LucideIcons] as LucideIcon)
-    : FolderIcon;
-
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <Icon
-            className={cn(
-              "h-4 w-4 shrink-0 text-muted-foreground",
-              category.treatAsIncome && "text-income",
-            )}
-          />
-          <span className="truncate font-medium">
-            {category.parentCategory
-              ? `${category.parentCategory.name} → ${category.name}`
-              : category.name}
-          </span>
-          {category.treatAsIncome ? (
-            <Badge variant="success" className="text-[10px]">
-              Income
-            </Badge>
-          ) : null}
-          {category.hideFromInsights ? (
-            <Badge variant="outline" className="text-[10px]">
-              <EyeOffIcon className="h-3 w-3" />
-              Hidden
-            </Badge>
-          ) : null}
-        </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {usage
-            ? usageSummary(
-                usage.transactionCount,
-                usage.totalAmount,
-                usage.lastTransactionDate,
-                isPrivacyMode,
-              )
-            : "No activity yet"}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          onClick={onEdit}
-          aria-label={`Edit ${category.name}`}
-        >
-          <PencilIcon className="h-4 w-4" />
-        </Button>
-        <DeleteEntityButton label={category.name} onConfirm={onDelete} />
-      </div>
-    </div>
-  );
-}
 
 function RouteComponent() {
   const { data: session } = useSession();
@@ -246,8 +77,11 @@ function RouteComponent() {
   const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
   const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
 
-  const merchants = merchantsData ?? [];
-  const categories = categoriesData?.categories ?? [];
+  const merchants = useMemo(() => merchantsData ?? [], [merchantsData]);
+  const categories = useMemo(
+    () => categoriesData?.categories ?? [],
+    [categoriesData],
+  );
 
   const merchantUsageById = useMemo(
     () =>
@@ -330,26 +164,18 @@ function RouteComponent() {
     }
   };
 
-  const filteredCategories = useMemo(() => {
-    if (!searchQuery.trim()) return categories;
-    const query = searchQuery.toLowerCase().trim();
-    const matchingIds = new Set<string>();
-    for (const category of categories) {
-      if (
-        category.name.toLowerCase().includes(query) ||
-        category.icon?.toLowerCase().includes(query)
-      ) {
-        matchingIds.add(category.id);
-      }
+  const handleDeleteCategory = async (categoryId: string) => {
+    try {
+      await deleteCategory({ id: categoryId });
+      toast.success("Category deleted");
+    } catch (error) {
+      toast.error(
+        `Failed to delete category: ${
+          error instanceof Error ? error.message : "Unknown error"
+        }`,
+      );
     }
-    const resultIds = new Set<string>(matchingIds);
-    for (const category of categories) {
-      if (category.parentCategory && matchingIds.has(category.id)) {
-        resultIds.add(category.parentCategory.id);
-      }
-    }
-    return categories.filter((category) => resultIds.has(category.id));
-  }, [categories, searchQuery]);
+  };
 
   const selectedMerchant = selectedMerchantId
     ? (merchants.find((merchant) => merchant.id === selectedMerchantId) ?? null)
@@ -394,73 +220,19 @@ function RouteComponent() {
             onCreateMerchant={() => setCreateMerchantOpen(true)}
           />
         ) : (
-          <ManagementTableFrame
-            id="taxonomy-panel-categories"
-            role="tabpanel"
-            aria-labelledby="taxonomy-tab-categories"
-            aria-label="Categories"
-            toolbar={
-              <ManagementToolbar
-                search={
-                  <ManagementToolbarSearch
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search categories..."
-                    aria-label="Search categories"
-                  />
-                }
-                count={
-                  categoriesLoading
-                    ? "Loading categories"
-                    : searchQuery.trim()
-                      ? `${filteredCategories.length} of ${categories.length} categories`
-                      : `${categories.length} categories`
-                }
-                actions={
-                  <Button size="sm" onClick={() => setCreateCategoryOpen(true)}>
-                    <PlusIcon className="mr-1.5 h-4 w-4" />
-                    New
-                  </Button>
-                }
-              />
-            }
-          >
-            {categoriesLoading ? (
-              <ManagementTableState
-                state="loading"
-                loadingLabel="Loading categories"
-              />
-            ) : filteredCategories.length === 0 ? (
-              <ManagementTableState
-                state="empty"
-                title={
-                  searchQuery.trim()
-                    ? "No categories match your search"
-                    : "No categories yet"
-                }
-                description={
-                  searchQuery.trim()
-                    ? "Try a different category name or icon."
-                    : "Create your first category to organize transactions."
-                }
-              />
-            ) : (
-              <div className="space-y-2 p-3 sm:p-4">
-                {filteredCategories.map((category) => (
-                  <CategoryRow
-                    key={category.id}
-                    category={category}
-                    usage={categoryUsageById.get(category.id)}
-                    isPrivacyMode={isPrivacyMode}
-                    onEdit={() => setEditCategoryId(category.id)}
-                    onDelete={async () => {
-                      await deleteCategory({ id: category.id });
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </ManagementTableFrame>
+          <CategoryTreeTable
+            categories={categories}
+            usageById={categoryUsageById}
+            isPrivacyMode={isPrivacyMode}
+            isLoading={categoriesLoading}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            onEditCategory={setEditCategoryId}
+            onDeleteCategory={(categoryId) => {
+              void handleDeleteCategory(categoryId);
+            }}
+            onCreateCategory={() => setCreateCategoryOpen(true)}
+          />
         )}
       </div>
 
