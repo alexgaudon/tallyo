@@ -20,10 +20,14 @@
     />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta
-      name="apple-mobile-web-app-status-bar-style"
-      content="black-translucent"
-    />
+    <!-- No apple-mobile-web-app-status-bar-style. With black-translucent the
+         page runs under the status bar, and iOS 26+ paints its Liquid Glass
+         "scroll edge effect" over that strip: a frosted blur band across the
+         top of the app that no CSS can disable. WebKit bug 317153 deprecates
+         the tag; without it the web view is inset below an opaque status bar
+         tinted from the page. iOS captures the tag when the Home Screen icon
+         is added, so installs made before this change must be deleted and
+         re-added to pick it up. -->
     <meta name="apple-mobile-web-app-title" content="Tallyo" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
     <link
@@ -50,6 +54,21 @@
           root.classList.add(systemTheme);
         } else {
           root.classList.add(theme);
+        }
+
+        // Keep the browser chrome (iOS status bar tint) in sync before first
+        // paint. index.html ships two media-scoped theme-color metas that
+        // follow the OS scheme; a forced theme rewrites both so the chrome
+        // matches the app instead of the OS.
+        if (theme === "dark" || theme === "light") {
+          document
+            .querySelectorAll('meta[name="theme-color"]')
+            .forEach((meta) => {
+              meta.setAttribute(
+                "content",
+                theme === "dark" ? "#0b0a0c" : "#f4f2ef",
+              );
+            });
         }
       })();
     </script>

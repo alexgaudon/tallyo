@@ -26,6 +26,29 @@ const initialState: ThemeProviderState = {
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
 
+// Mirrors the two media-scoped theme-color metas in index.html. The browser
+// chrome (iOS status bar tint in installed web apps, Android address bar)
+// reads them, so a forced theme must rewrite both.
+const THEME_COLORS: Record<"dark" | "light", string> = {
+  dark: "#0b0a0c",
+  light: "#f4f2ef",
+};
+
+function applyThemeColor(theme: Theme) {
+  const forced = theme === "dark" || theme === "light" ? theme : null;
+
+  document
+    .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+    .forEach((meta) => {
+      const mode =
+        forced ??
+        ((meta.getAttribute("media") ?? "").includes("dark")
+          ? "dark"
+          : "light");
+      meta.setAttribute("content", THEME_COLORS[mode]);
+    });
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = "system",
@@ -40,6 +63,11 @@ export function ThemeProvider({
 
   useEffect(() => {
     const root = window.document.documentElement;
+
+    // The class may already match (the FOUC script in index.html resolved it
+    // before first paint), but the theme-color metas start from static HTML,
+    // so the chrome sync runs unconditionally.
+    applyThemeColor(theme);
 
     // Only update if the theme has actually changed
     const currentTheme = root.classList.contains("dark")
