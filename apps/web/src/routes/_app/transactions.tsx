@@ -83,15 +83,13 @@ function RouteComponent() {
     <EntityPickerProvider>
       <div className="min-h-full">
         <PageHeader
-          eyebrow="Your activity"
           title="Transactions"
-          description="Review, categorize, and keep every movement of money in order."
           actions={
             <Dialog open={isCreateFormOpen} onOpenChange={setIsCreateFormOpen}>
               <DialogTrigger asChild>
                 <Button>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add transaction
+                  <Plus className="h-4 w-4" />
+                  <span className="text-sm">Add transaction</span>
                 </Button>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[620px]">

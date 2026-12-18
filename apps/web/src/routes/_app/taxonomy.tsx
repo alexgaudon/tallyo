@@ -438,11 +438,7 @@ function RouteComponent() {
 
   return (
     <div className="min-h-full">
-      <PageHeader
-        eyebrow="Vendors & categories"
-        title="Taxonomy"
-        description="Keep merchants and categories aligned so automatic matching and reports stay trustworthy."
-      />
+      <PageHeader title="Taxonomy" />
 
       <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
         <Panel dense>

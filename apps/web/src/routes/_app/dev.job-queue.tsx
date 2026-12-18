@@ -83,11 +83,10 @@ function JobQueueDevRoute() {
   return (
     <div className="min-h-full">
       <PageHeader
-        eyebrow="Dev"
         title="Suggestion job queue"
-        description="AI category suggestion jobs. Auto-refreshes every 2s."
+        stackOnMobile
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs text-muted-foreground">
               {counts.pending ?? 0} pending · {counts.processing ?? 0}{" "}
               processing · {counts.done ?? 0} done · {counts.failed ?? 0} failed

@@ -132,11 +132,7 @@ function RouteComponent() {
   return (
     <EntityPickerProvider>
       <div className="min-h-full">
-        <PageHeader
-          eyebrow="Analytics"
-          title="Reports"
-          description="Explore the patterns behind your spending with focused filters and summaries."
-        />
+        <PageHeader title="Reports" />
 
         <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
           <Panel dense>

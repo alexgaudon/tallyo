@@ -20,3 +20,15 @@ rows and their source amounts. Every destination has a text label and amount.
 Review: compared the old and new charts with the same sample ledger in Chrome.
 Checked that a 320px-wide layout does not overflow, the dark-theme fixture
 masks amounts, and a focused category row can activate its drill-down.
+
+## Shared page header
+
+Use a compact title bar with the page name on the left, existing actions on
+the right, and one bottom rule. Keep the current type and color tokens: use
+`foreground` on `background`, `border` for the rule, and the usual `accent`
+button for a primary action. Align the bar with the page's content gutters.
+On phones, give wider action groups their own row; keep a single action
+inline. A sticky header keeps the same height as the reader scrolls.
+
+Review: checked the title-only, single-action, and grouped-action layouts in
+Chrome at desktop and 320px widths. The single action stays inline on phones.

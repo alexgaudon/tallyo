@@ -621,15 +621,6 @@ body {
   transition-duration: var(--duration-base);
 }
 
-/* Sticky header collapsing: rows fold from 1fr to 0fr while the text and
-   padding compact to a single line. */
-@utility transition-collapse {
-  transition-property:
-    grid-template-rows, opacity, padding, font-size, line-height, box-shadow;
-  transition-timing-function: var(--ease-out-soft);
-  transition-duration: var(--duration-base);
-}
-
 @layer base {
   * {
     @apply border-border;

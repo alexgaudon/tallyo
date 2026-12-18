@@ -212,8 +212,7 @@ function RouteComponent() {
           ? format(newDateRange.to, "yyyy-MM-dd")
           : undefined,
       } as SearchParams,
-      // Changing the range swaps the canvas in place; the reader's scroll
-      // position (and the collapsed sticky header) must be preserved.
+      // Changing the range swaps the canvas in place without moving the reader.
       resetScroll: false,
     });
   };
@@ -221,7 +220,6 @@ function RouteComponent() {
   return (
     <div className="min-h-full overflow-x-clip">
       <PageHeader
-        eyebrow={format(new Date(), "EEEE, MMM d, yyyy")}
         title={
           <>
             Welcome back,{" "}
@@ -233,7 +231,6 @@ function RouteComponent() {
             👋
           </>
         }
-        description="Here's your financial picture for this period."
         stackOnMobile
         sticky
         actions={

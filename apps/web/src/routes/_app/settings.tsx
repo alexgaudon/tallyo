@@ -119,11 +119,7 @@ function RouteComponent() {
         </DialogContent>
       </Dialog>
 
-      <PageHeader
-        eyebrow="Account"
-        title="Settings"
-        description="Manage privacy, integrations, and the tools connected to your financial data."
-      />
+      <PageHeader title="Settings" />
 
       <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
         <Panel

@@ -152,9 +152,7 @@ function RouteComponent() {
   return (
     <div className="min-h-full">
       <PageHeader
-        eyebrow="Forecasts"
         title="Recurring"
-        description="Rules that forecast what's coming up. They never create transactions — your ledger stays owned by imports and manual entries."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <PlusIcon className="h-4 w-4" />
@@ -164,7 +162,11 @@ function RouteComponent() {
       />
 
       <div className="mx-auto max-w-screen-2xl px-4 py-8 lg:px-8">
-        <Panel title="Rules" dense={false}>
+        <Panel
+          title="Rules"
+          description="Recurring rules forecast upcoming activity. They never create transactions."
+          dense={false}
+        >
           {isLoading ? (
             <p className="py-8 text-center text-sm text-muted-foreground">
               Loading rules...
