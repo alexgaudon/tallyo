@@ -56,6 +56,11 @@ separate in `schema/auth.ts`). All main records are scoped by `userId`.
 - `transactions`: amount, date, details, notes, relations, review status, and
   optional `splitFromId`; `(externalId, userId)` is unique for idempotent
   imports.
+- `recurring_rules`: forecast-only templates (rent, subscriptions, paychecks).
+  Signed-cents `amount` plus a cadence (`unit` + `interval` around an
+  `anchorDate`). They never create transactions — the dashboard and MCP derive
+  upcoming occurrences from them, and an occurrence is "overdue" only when its
+  due date passed without a matching merchant transaction nearby.
 - `auth_token`: one generated bearer token per user for the external API.
 
 Amounts are integer cents. Positive values represent income and negative values
@@ -72,9 +77,11 @@ File-based page routes live in `apps/web/src/routes/`:
 
 - `/` landing page; signed-in users are redirected to `/dashboard`.
 - `/dashboard` charts, period insights, merchant/category/transaction stats,
-  and Sankey visualization.
+  Sankey visualization, and the upcoming-recurring forecast panel.
 - `/transactions` table, search/filtering, manual creation, reporting, review,
-  notes, and splitting.
+  notes, splitting, and "Make recurring" from any row.
+- `/recurring` recurring-rule CRUD (create/edit/delete/pause, URL-prefilled
+  create dialog).
 - `/categories` and `/merchants` manage the normalization taxonomy.
 - `/reports`, `/settings`, `/privacy`, and `/terms` complete the main UI.
 - `/_auth/signin` contains the sign-in route.
@@ -94,6 +101,9 @@ shortcuts, and development tools.
   merging.
 - `transactions`: create/list/update category or merchant/toggle review/update
   notes/delete/split/report.
+- `recurring`: list/create/update/delete rules, `upcoming({ days })` projected
+  occurrences (projected / recorded / overdue), and the committed-remaining
+  sum that feeds the month-end spend projection.
 - `dashboard`: aggregate category, merchant, transaction, Sankey, and count
   data.
 - `settings`: user preferences and external API token lifecycle.
@@ -108,10 +118,13 @@ transactions per request and ignore duplicate external IDs.
 `apps/server/src/mcp/` exposes the same product surface over MCP. Tools call the
 oRPC router through `createRouterClient` (in-process, no HTTP hop), so MCP and
 the web UI share one implementation of validation, ownership checks, keyword
-learning, and aggregation. Bulk import and transaction patching live in
-`lib/transaction-import.ts` and `lib/transaction-update.ts`, shared by the REST
-API and MCP. The endpoint is stateless: one server and transport per request,
-authenticated with the same per-user bearer token.
+learning, and aggregation. The recurring tools (`list_recurring_rules`,
+`get_upcoming_recurring`, `create_recurring_rule`, `update_recurring_rule`,
+`delete_recurring_rule`) follow the same rule: they manage rules and read the
+forecast, and never write transactions. Bulk import and transaction patching
+live in `lib/transaction-import.ts` and `lib/transaction-update.ts`, shared by
+the REST API and MCP. The endpoint is stateless: one server and transport per
+request, authenticated with the same per-user bearer token.
 
 ## Authentication and configuration
 

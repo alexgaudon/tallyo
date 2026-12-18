@@ -16,6 +16,7 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AppCategoriesRouteImport } from './routes/_app/categories'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
 import { Route as AppMerchantsRouteImport } from './routes/_app/merchants'
+import { Route as AppRecurringRouteImport } from './routes/_app/recurring'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTaxonomyRouteImport } from './routes/_app/taxonomy'
@@ -56,6 +57,11 @@ const AppDashboardRoute = AppDashboardRouteImport.update({
 const AppMerchantsRoute = AppMerchantsRouteImport.update({
   id: '/merchants',
   path: '/merchants',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRecurringRoute = AppRecurringRouteImport.update({
+  id: '/recurring',
+  path: '/recurring',
   getParentRoute: () => AppRoute,
 } as any)
 const AppReportsRoute = AppReportsRouteImport.update({
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/categories': typeof AppCategoriesRoute
   '/dashboard': typeof AppDashboardRoute
   '/merchants': typeof AppMerchantsRoute
+  '/recurring': typeof AppRecurringRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/taxonomy': typeof AppTaxonomyRoute
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/categories': typeof AppCategoriesRoute
   '/dashboard': typeof AppDashboardRoute
   '/merchants': typeof AppMerchantsRoute
+  '/recurring': typeof AppRecurringRoute
   '/reports': typeof AppReportsRoute
   '/settings': typeof AppSettingsRoute
   '/taxonomy': typeof AppTaxonomyRoute
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/_app/categories': typeof AppCategoriesRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/merchants': typeof AppMerchantsRoute
+  '/_app/recurring': typeof AppRecurringRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/taxonomy': typeof AppTaxonomyRoute
@@ -150,6 +159,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/dashboard'
     | '/merchants'
+    | '/recurring'
     | '/reports'
     | '/settings'
     | '/taxonomy'
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/dashboard'
     | '/merchants'
+    | '/recurring'
     | '/reports'
     | '/settings'
     | '/taxonomy'
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | '/_app/categories'
     | '/_app/dashboard'
     | '/_app/merchants'
+    | '/_app/recurring'
     | '/_app/reports'
     | '/_app/settings'
     | '/_app/taxonomy'
@@ -250,6 +262,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMerchantsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/recurring': {
+      id: '/_app/recurring'
+      path: '/recurring'
+      fullPath: '/recurring'
+      preLoaderRoute: typeof AppRecurringRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/reports': {
       id: '/_app/reports'
       path: '/reports'
@@ -306,6 +325,7 @@ interface AppRouteChildren {
   AppCategoriesRoute: typeof AppCategoriesRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppMerchantsRoute: typeof AppMerchantsRoute
+  AppRecurringRoute: typeof AppRecurringRoute
   AppReportsRoute: typeof AppReportsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppTaxonomyRoute: typeof AppTaxonomyRoute
@@ -317,6 +337,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCategoriesRoute: AppCategoriesRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppMerchantsRoute: AppMerchantsRoute,
+  AppRecurringRoute: AppRecurringRoute,
   AppReportsRoute: AppReportsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppTaxonomyRoute: AppTaxonomyRoute,

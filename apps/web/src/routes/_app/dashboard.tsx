@@ -19,6 +19,7 @@ import { PeriodInsights } from "@/components/dashboard/period-insights";
 import { Stats } from "@/components/dashboard/stats";
 import { TransactionStats } from "@/components/dashboard/transaction-stats";
 import { UnreviewedTransactionsBanner } from "@/components/dashboard/unreviewed-transactions-banner";
+import { UpcomingPanel } from "@/components/dashboard/upcoming-panel";
 import DateRangePicker from "@/components/date-picker/date-range-picker";
 import { TransactionsLens } from "@/components/layout/lens";
 import { PageHeader } from "@/components/layout/page-header";
@@ -90,6 +91,8 @@ function RouteComponent() {
   );
   // Window length for the monthly trend panel.
   const [trendMonths, setTrendMonths] = useState<6 | 12>(6);
+  // Horizon for the upcoming recurring panel; independent of the canvas range.
+  const [upcomingDays, setUpcomingDays] = useState<7 | 14 | 30>(14);
   // The spend calendar browses its own months, but it is anchored to the
   // month the canvas range starts in: changing the date range re-homes the
   // calendar there. Adjusting state during render (per the React docs,
@@ -350,6 +353,26 @@ function RouteComponent() {
             >
               <PeriodInsights data={stats} previous={previousTotals} embedded />
             </ChartFrame>
+          </Panel>
+
+          <Panel
+            title="Upcoming"
+            description="Recurring occurrences, forecast from your rules"
+            actions={
+              <SegmentedControl
+                value={String(upcomingDays)}
+                options={[
+                  { value: "7", label: "7 days" },
+                  { value: "14", label: "14 days" },
+                  { value: "30", label: "30 days" },
+                ]}
+                onChange={(value) =>
+                  setUpcomingDays(Number(value) as 7 | 14 | 30)
+                }
+              />
+            }
+          >
+            <UpcomingPanel days={upcomingDays} />
           </Panel>
 
           <Panel title="Income flow">

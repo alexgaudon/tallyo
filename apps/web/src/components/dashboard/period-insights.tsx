@@ -379,6 +379,13 @@ export function PeriodInsights({
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               at <CurrencyAmount amount={projection.dailyPace} />
               /day pace
+              {projection.committedRemaining ? (
+                <>
+                  {" + "}
+                  <CurrencyAmount amount={projection.committedRemaining} />{" "}
+                  recurring
+                </>
+              ) : null}
             </span>
             <CurrencyAmount
               amount={-projection.projectedExpense}
@@ -395,7 +402,9 @@ export function PeriodInsights({
             ? "Based on your typical results for a similar window."
             : "Based on your average monthly pace."}
         {showProjection
-          ? " Projection carries this month's pace to month end."
+          ? projection?.committedRemaining
+            ? " Projection carries this month's pace plus committed recurring bills to month end."
+            : " Projection carries this month's pace to month end."
           : ""}
       </p>
     </Surface>

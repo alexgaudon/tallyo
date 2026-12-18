@@ -5,8 +5,8 @@ import {
   getDay,
   getDaysInMonth,
   isAfter,
+  isSameDay,
   isSameMonth,
-  isToday as dateFnsIsToday,
   parseISO,
   startOfMonth,
 } from "date-fns";
@@ -93,8 +93,10 @@ export function buildSpendCalendarCells(
       amount: Number(spend?.amount ?? 0),
       count: Number(spend?.count ?? 0),
       intensity: spendIntensity(Number(spend?.amount ?? 0), maxAmount),
-      isFuture: isAfter(date, today) && !dateFnsIsToday(date),
-      isToday: dateFnsIsToday(date),
+      // Both flags honor the injected `today` so tests (and any caller) get
+      // deterministic output; the default parameter keeps the real clock.
+      isToday: isSameDay(date, today),
+      isFuture: isAfter(date, today),
     });
   }
 

@@ -1,5 +1,6 @@
+import { useNavigate } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
-import { Check, Split, Trash } from "lucide-react";
+import { Check, MoreHorizontal, Repeat, Split, Trash } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { formatCategoryText } from "@/components/categories/category-select";
 import { Button } from "@/components/ui/button";
@@ -182,6 +183,32 @@ export const TransactionRow = memo(function TransactionRow({
         { amount: firstHalf * sign, categoryId: null },
         { amount: secondHalf * sign, categoryId: null },
       ],
+    });
+  };
+
+  const navigate = useNavigate();
+
+  /**
+   * Open the recurring page with the create dialog prefilled from this
+   * transaction: a forecast template, never a ledger write.
+   */
+  const handleMakeRecurring = () => {
+    const name = transaction.merchant?.name ?? transaction.transactionDetails;
+    const date =
+      typeof transaction.date === "string"
+        ? transaction.date
+        : format(parseTransactionDate(transaction.date), "yyyy-MM-dd");
+    navigate({
+      to: "/recurring",
+      search: {
+        newRule: "open",
+        name: name.slice(0, 100),
+        amount: String(Math.abs(transaction.amount) / 100),
+        income: transaction.amount > 0,
+        anchor: date,
+        merchantId: transaction.merchant?.id,
+        categoryId: transaction.category?.id,
+      },
     });
   };
 
@@ -429,24 +456,38 @@ export const TransactionRow = memo(function TransactionRow({
           </Tooltip>
         </TooltipProvider>
 
-        {!isSplit && !transaction.reviewed ? (
+        {!isSplit ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
                 className="size-9 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                aria-label="Split transaction"
+                aria-label={
+                  transaction.reviewed ? "More actions" : "Split transaction"
+                }
               >
-                <Split className="size-4" />
+                {transaction.reviewed ? (
+                  <MoreHorizontal className="size-4" />
+                ) : (
+                  <Split className="size-4" />
+                )}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={handleQuickSplit}>
-                Split in half
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onCustomSplit(transaction)}>
-                Custom split...
+              {!transaction.reviewed ? (
+                <>
+                  <DropdownMenuItem onSelect={handleQuickSplit}>
+                    Split in half
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onCustomSplit(transaction)}>
+                    Custom split...
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+              <DropdownMenuItem onSelect={handleMakeRecurring}>
+                <Repeat className="size-4" />
+                Make recurring...
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
