@@ -137,13 +137,11 @@ export function AppShell() {
       </header>
 
       {/* Content */}
-      <div className="lg:flex lg:min-h-dvh lg:flex-col lg:pl-60">
-        <main className="min-h-dvh pb-[calc(1.5rem_+_env(safe-area-inset-bottom))] pt-[calc(3.5rem_+_env(safe-area-inset-top))] lg:min-h-0 lg:flex-1 lg:pb-0 lg:pt-0">
+      <div className="flex min-h-dvh flex-col lg:pl-60">
+        <main className="min-w-0 flex-1 pt-[calc(3.5rem_+_env(safe-area-inset-top))] lg:pt-0">
           <Outlet />
         </main>
-        <div className="hidden lg:block">
-          <Footer />
-        </div>
+        <Footer />
       </div>
 
       <MobileNavDrawer open={mobileNavOpen} onOpenChange={setMobileNavOpen} />

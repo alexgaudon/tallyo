@@ -172,6 +172,7 @@ body {
   /* Neutral surfaces keep attention on content and actions */
   --background: #f4f2ef;
   --foreground: #1b1917;
+  --overlay: #000000;
 
   /* Card - clean surface against a neutral canvas */
   --card: #ffffff;
@@ -225,6 +226,14 @@ body {
   --glass-strong: rgba(255, 255, 255, 0.78);
   --glass-border: rgba(28, 25, 23, 0.08);
   --glass-highlight: rgba(255, 255, 255, 0.9);
+
+  /* Control elevations so shared buttons stay token-driven in both themes. */
+  --shadow-control:
+    0 1px 2px rgba(28, 25, 23, 0.05), inset 0 1px 0 var(--glass-highlight);
+  --shadow-destructive-sm:
+    0 1px 2px rgba(220, 38, 38, 0.15), 0 2px 4px rgba(220, 38, 38, 0.1);
+  --shadow-destructive:
+    0 2px 4px rgba(220, 38, 38, 0.2), 0 4px 8px rgba(220, 38, 38, 0.15);
 
   /* ==========================================
      FINANCE COLORS - Warm & Friendly
@@ -329,6 +338,13 @@ body {
   --glass-border: rgba(255, 255, 255, 0.1);
   --glass-highlight: rgba(255, 255, 255, 0.07);
 
+  --shadow-control:
+    0 1px 2px rgba(0, 0, 0, 0.3), inset 0 1px 0 var(--glass-highlight);
+  --shadow-destructive-sm:
+    0 1px 2px rgba(248, 113, 113, 0.16), 0 2px 4px rgba(248, 113, 113, 0.12);
+  --shadow-destructive:
+    0 2px 4px rgba(248, 113, 113, 0.22), 0 4px 8px rgba(248, 113, 113, 0.16);
+
   /* ==========================================
      FINANCE COLORS - Dark Mode
      ========================================== */
@@ -398,6 +414,9 @@ body {
   --shadow-soft-xl: var(--shadow-soft-xl);
   --shadow-glow: var(--shadow-glow);
   --shadow-glow-sm: var(--shadow-glow-sm);
+  --shadow-control: var(--shadow-control);
+  --shadow-destructive-sm: var(--shadow-destructive-sm);
+  --shadow-destructive: var(--shadow-destructive);
   --shadow-glass: var(--shadow-glass);
   --shadow-glass-lg: var(--shadow-glass-lg);
 
@@ -425,6 +444,7 @@ body {
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
   --color-glass: var(--glass);
   --color-glass-strong: var(--glass-strong);
   --color-glass-border: var(--glass-border);
@@ -621,15 +641,6 @@ body {
   transition-duration: var(--duration-base);
 }
 
-/* Sticky header collapsing: rows fold from 1fr to 0fr while the text and
-   padding compact to a single line. */
-@utility transition-collapse {
-  transition-property:
-    grid-template-rows, opacity, padding, font-size, line-height, box-shadow;
-  transition-timing-function: var(--ease-out-soft);
-  transition-duration: var(--duration-base);
-}
-
 @layer base {
   * {
     @apply border-border;
@@ -710,7 +721,7 @@ body {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.1) 50%,
+    var(--glass-highlight) 50%,
     transparent 100%
   );
   background-size: 200% 100%;
@@ -721,12 +732,12 @@ body {
    ========================================== */
 
 ::selection {
-  background-color: rgba(234, 88, 12, 0.2);
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
   color: inherit;
 }
 
 .dark ::selection {
-  background-color: rgba(251, 146, 60, 0.28);
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 html,

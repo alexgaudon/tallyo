@@ -1,13 +1,17 @@
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
-import { addDays, format, subDays } from "date-fns";
+import { format } from "date-fns";
 import { z } from "zod";
 import { db } from "@/db";
 import { category, merchant, recurringRule, transaction } from "@/db/schema";
 import {
+  buildUpcomingForecast,
   computeCommittedRecurring,
+  DEFAULT_HORIZON_DAYS,
+  MAX_HORIZON_DAYS,
   nextOccurrence,
-  nextOccurrences,
+  summarizeMonthlyEquivalent,
   type RecurrenceSpec,
+  upcomingMatchRange,
 } from "@/lib/recurring";
 import { protectedProcedure } from "../lib/orpc";
 
@@ -46,19 +50,9 @@ export const ruleUpdateSchema = ruleInputSchema.partial().extend({
   id: z.string(),
 });
 
-/** How many days back an unmet occurrence stays visible as "expected". */
-const OVERDUE_GRACE_DAYS = 5;
-/** Tolerance around an occurrence date for finding its real transaction. */
-const RECORDED_MATCH_DAYS = 5;
-/** Default and bounds for the upcoming horizon, in days. */
-const DEFAULT_HORIZON_DAYS = 14;
-const MAX_HORIZON_DAYS = 60;
-/** Response cap so a huge horizon stays a list, not a firehose. */
-const MAX_UPCOMING_ITEMS = 100;
-
 type RuleRow = typeof recurringRule.$inferSelect;
 
-function toSpec(rule: RuleRow): RecurrenceSpec {
+function toSpec(rule: RecurrenceSpec): RecurrenceSpec {
   return {
     unit: rule.unit,
     interval: rule.interval,
@@ -216,17 +210,40 @@ export const recurringRouter = {
     }),
 
   /**
-   * Projected occurrences for the dashboard: everything due from a short grace
-   * window in the past through `days` ahead, each tagged with how it relates
-   * to the real ledger:
+   * Estimated monthly-equivalent overview from active rules, separate from the
+   * selected-date unpaid forecast. Paused and ended rules are excluded.
+   */
+  overview: protectedProcedure.handler(async ({ context }) => {
+    const today = format(new Date(), "yyyy-MM-dd");
+    const rules = await db
+      .select()
+      .from(recurringRule)
+      .where(
+        and(
+          eq(recurringRule.userId, context.session.user.id),
+          eq(recurringRule.isActive, true),
+        ),
+      );
+
+    return summarizeMonthlyEquivalent(rules, today);
+  }),
+
+  /**
+   * Projected occurrences from a short grace window in the past through `days`
+   * ahead (default 14, max 90), each tagged with how it relates to the real
+   * ledger:
    *
    * - `overdue` — due date passed, no matching transaction yet ("expected,
    *   not seen"). Only merchant-linked rules can be flagged, since matching
    *   rides on the merchant.
-   * - `recorded` — a matching transaction already covers a future occurrence
-   *   (paid early). Past occurrences that matched are simply omitted; the
-   *   ledger already shows them.
+   * - `recorded` — a matching transaction already covers this occurrence
+   *   (paid early). `matchedTransactionId` is set only when exactly one
+   *   user-owned transaction matches.
    * - `projected` — a plain forecast item.
+   *
+   * `summary` covers the full requested window before the 100-item response
+   * cap (the query cost is one rules query plus at most one transaction query
+   * for merchant-linked rules, independent of horizon length).
    */
   upcoming: protectedProcedure
     .input(
@@ -241,12 +258,6 @@ export const recurringRouter = {
       const days = input?.days ?? DEFAULT_HORIZON_DAYS;
 
       const today = format(new Date(), "yyyy-MM-dd");
-      const from = format(
-        subDays(new Date(), OVERDUE_GRACE_DAYS),
-        "yyyy-MM-dd",
-      );
-      const to = format(addDays(new Date(), days), "yyyy-MM-dd");
-
       const rules = await db
         .select()
         .from(recurringRule)
@@ -257,10 +268,6 @@ export const recurringRouter = {
           ),
         );
 
-      if (rules.length === 0) {
-        return { range: { from, to }, items: [] };
-      }
-
       // One transaction fetch for every merchant-linked rule in the horizon
       // (widened by the match tolerance), then match in memory.
       const merchantIds = [
@@ -270,6 +277,7 @@ export const recurringRouter = {
             .filter((id): id is string => id != null),
         ),
       ];
+      const matchRange = upcomingMatchRange(today, days);
       const horizonTransactions =
         merchantIds.length > 0
           ? await db
@@ -277,80 +285,24 @@ export const recurringRouter = {
                 id: transaction.id,
                 merchantId: transaction.merchantId,
                 date: transaction.date,
-                amount: transaction.amount,
               })
               .from(transaction)
               .where(
                 and(
                   eq(transaction.userId, userId),
                   inArray(transaction.merchantId, merchantIds),
-                  gte(
-                    transaction.date,
-                    format(
-                      subDays(
-                        new Date(),
-                        OVERDUE_GRACE_DAYS + RECORDED_MATCH_DAYS,
-                      ),
-                      "yyyy-MM-dd",
-                    ),
-                  ),
-                  lte(
-                    transaction.date,
-                    format(
-                      addDays(new Date(), days + RECORDED_MATCH_DAYS),
-                      "yyyy-MM-dd",
-                    ),
-                  ),
+                  gte(transaction.date, matchRange.from),
+                  lte(transaction.date, matchRange.to),
                 ),
               )
           : [];
 
-      const items = rules
-        .flatMap((rule) => {
-          const occurrences = nextOccurrences(toSpec(rule), from, to);
-          return occurrences.map((occurrence) => {
-            const matched = rule.merchantId
-              ? horizonTransactions.some(
-                  (row) =>
-                    row.merchantId === rule.merchantId &&
-                    Math.abs(dayDiff(row.date, occurrence.date)) <=
-                      RECORDED_MATCH_DAYS,
-                )
-              : false;
-
-            let status: "projected" | "recorded" | "overdue" | "dropped";
-            if (matched) {
-              status = "recorded";
-            } else if (occurrence.date < today) {
-              // Without a merchant there is no honest way to verify the bill,
-              // so past occurrences are dropped instead of nagging forever.
-              status = rule.merchantId ? "overdue" : "dropped";
-            } else {
-              status = "projected";
-            }
-
-            return {
-              key: `${rule.id}:${occurrence.date}`,
-              ruleId: rule.id,
-              name: rule.name,
-              amount: rule.amount,
-              isAmountEstimated: rule.isAmountEstimated,
-              date: occurrence.date,
-              status,
-              merchantId: rule.merchantId,
-              categoryId: rule.categoryId,
-              unit: rule.unit,
-              interval: rule.interval,
-            };
-          });
-        })
-        .filter((item) => item.status !== "dropped")
-        // Past occurrences lead the list (they are the actionable ones),
-        // then chronological order.
-        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-        .slice(0, MAX_UPCOMING_ITEMS);
-
-      return { range: { from, to }, items };
+      return buildUpcomingForecast({
+        rules,
+        transactions: horizonTransactions,
+        today,
+        days,
+      });
     }),
 
   /**
@@ -381,12 +333,3 @@ export const recurringRouter = {
     return computeCommittedRecurring(rules);
   }),
 };
-
-/** Whole-day difference between two `yyyy-MM-dd` strings. */
-function dayDiff(a: string, b: string): number {
-  return Math.round(
-    (new Date(`${a}T00:00:00`).getTime() -
-      new Date(`${b}T00:00:00`).getTime()) /
-      (1000 * 60 * 60 * 24),
-  );
-}

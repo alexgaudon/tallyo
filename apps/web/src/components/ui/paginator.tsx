@@ -48,6 +48,8 @@ export function Paginator({
           variant="outline"
           size="default"
           className="h-11 w-11"
+          aria-label="Previous page"
+          title="Previous page"
           onClick={() => onPageChange(Math.max(1, pagination.page - 1))}
           disabled={pagination.page === 1 || isLoading}
         >
@@ -55,10 +57,10 @@ export function Paginator({
         </Button>
 
         <div className="flex flex-col items-center">
-          <span className="text-sm font-medium">
+          <span className="text-sm font-medium tabular-nums">
             Page {pagination.page} of {pagination.totalPages}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground tabular-nums">
             {pagination.total} items
           </span>
         </div>
@@ -67,6 +69,8 @@ export function Paginator({
           variant="outline"
           size="default"
           className="h-11 w-11"
+          aria-label="Next page"
+          title="Next page"
           onClick={() =>
             onPageChange(Math.min(pagination.totalPages, pagination.page + 1))
           }
@@ -86,7 +90,7 @@ export function Paginator({
           }
           disabled={isLoading}
         >
-          <SelectTrigger className="h-9 w-[80px]">
+          <SelectTrigger aria-label="Page size" className="h-9 w-[80px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -105,17 +109,21 @@ export function Paginator({
           <Button
             variant="outline"
             size="sm"
+            aria-label="Previous page"
+            title="Previous page"
             onClick={() => onPageChange(Math.max(1, pagination.page - 1))}
             disabled={pagination.page === 1 || isLoading}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="text-sm text-muted-foreground">
+          <span className="text-sm text-muted-foreground tabular-nums">
             Page {pagination.page} of {pagination.totalPages}
           </span>
           <Button
             variant="outline"
             size="sm"
+            aria-label="Next page"
+            title="Next page"
             onClick={() =>
               onPageChange(Math.min(pagination.totalPages, pagination.page + 1))
             }
@@ -131,7 +139,7 @@ export function Paginator({
           }
           disabled={isLoading}
         >
-          <SelectTrigger className="h-8 w-[70px]">
+          <SelectTrigger aria-label="Page size" className="h-8 w-[70px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -143,7 +151,7 @@ export function Paginator({
           </SelectContent>
         </Select>
       </div>
-      <div className="hidden sm:block text-sm text-muted-foreground">
+      <div className="hidden text-sm text-muted-foreground tabular-nums sm:block">
         {pagination.total} total items
       </div>
     </div>

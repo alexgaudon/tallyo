@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -27,10 +28,23 @@ const PAGE_SIZE = 8;
  *
  * The popover fetches lazily on open, and its footer deep-links into the full
  * transactions view with the identical filter, where every row action still
- * applies.
+ * applies. Pass `showTrigger={false}` with `open`/`onOpenChange` to open it
+ * from a row action menu while anchoring it inside the actions cell.
  */
-export function RuleTransactionsPopover({ rule }: { rule: RecurringRule }) {
-  const [open, setOpen] = useState(false);
+export function RuleTransactionsPopover({
+  rule,
+  open,
+  onOpenChange,
+  showTrigger = true,
+}: {
+  rule: RecurringRule;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  showTrigger?: boolean;
+}) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const popoverOpen = open ?? uncontrolledOpen;
+  const setPopoverOpen = onOpenChange ?? setUncontrolledOpen;
 
   const filterByMerchant = Boolean(rule.merchantId);
   const search: ViewSearch = {
@@ -50,32 +64,44 @@ export function RuleTransactionsPopover({ rule }: { rule: RecurringRule }) {
     ...orpc.transactions.getView.queryOptions({
       input: viewToInput(search, "ledger"),
     }),
-    enabled: open,
+    enabled: popoverOpen,
   });
 
   const transactions = data?.transactions ?? [];
   const total = data?.pagination.total ?? 0;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-9 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-          aria-label={`Transactions matching ${rule.name}`}
-          title="Matching transactions"
-        >
-          <ArrowUpRightIcon className="size-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
-        <div className="flex items-center justify-between border-b border-border/40 px-3 py-2">
-          <span className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
+    <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+      {showTrigger ? (
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 text-muted-foreground hover:bg-muted/60 hover:text-foreground lg:size-9"
+            aria-label={`Transactions matching ${rule.name}`}
+            title="Matching transactions"
+          >
+            <ArrowUpRightIcon className="size-4" />
+          </Button>
+        </PopoverTrigger>
+      ) : (
+        <PopoverAnchor asChild>
+          <span aria-hidden="true" className="inline-block size-0" />
+        </PopoverAnchor>
+      )}
+      <PopoverContent
+        align="end"
+        aria-label={`Transactions matching ${rule.name}`}
+        className="w-80 max-w-[calc(100vw-1rem)] p-0"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2">
+          <span className="text-sm font-semibold text-foreground">
             {filterByMerchant ? rule.merchantName : rule.categoryName}{" "}
             transactions
           </span>
-          <span className="text-xs text-muted-foreground">{total} total</span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {total} total
+          </span>
         </div>
 
         {isLoading ? (
@@ -93,7 +119,7 @@ export function RuleTransactionsPopover({ rule }: { rule: RecurringRule }) {
                 key={tx.id}
                 className="flex items-center gap-2 px-3 py-2 transition-soft hover:bg-muted/40"
               >
-                <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                <span className="w-20 shrink-0 text-xs text-muted-foreground tabular-nums">
                   {format(parseISO(tx.date), "MMM d, yyyy")}
                 </span>
                 <span
@@ -118,7 +144,7 @@ export function RuleTransactionsPopover({ rule }: { rule: RecurringRule }) {
             search={linkSearch}
             className="text-xs text-muted-foreground underline-offset-4 transition-soft hover:text-foreground hover:underline"
           >
-            Open in Transactions →
+            Open in transactions →
           </Link>
         </div>
       </PopoverContent>

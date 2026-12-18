@@ -2,6 +2,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vite-plus/test";
 import {
   buildTransactionOrderBy,
+  buildTransactionSummarySelection,
   buildTransactionWhere,
   effectiveSideExpression,
   MAX_FUTURE_TRANSACTION_DAYS,
@@ -119,6 +120,15 @@ describe("buildTransactionWhere", () => {
       expect(params.slice(2)).toEqual(["cat-a", "cat-b"]);
     });
 
+    it("transactionId matches exactly one transaction", () => {
+      const { sql, params } = toQuery({
+        transactionId: "tx_123",
+        text: "coffee",
+      });
+      expect(sql).toContain('"transactions"."id" = $3');
+      expect(params.slice(2, 4)).toEqual(["tx_123", "%coffee%"]);
+    });
+
     it("an empty categories array adds no predicate", () => {
       const { sql, params } = toQuery({ categories: [] });
       expect(sql).not.toContain('"transactions"."category_id" in');
@@ -232,6 +242,36 @@ describe("effectiveSideExpression", () => {
     expect(sql).toContain('"c"."treat_as_income"');
     expect(sql).toContain("'income'");
     expect(sql).toContain("'expense'");
+  });
+});
+
+describe("buildTransactionSummarySelection", () => {
+  const selection = buildTransactionSummarySelection();
+  const query = (value: unknown) => dialect.sqlToQuery(value as never).sql;
+
+  it("aggregates count, signed total, bounds and side breakdown in SQL", () => {
+    expect(query(selection.totalCount)).toContain("count(*)");
+    expect(query(selection.totalAmount)).toContain('"transactions"."amount"');
+    expect(query(selection.minDate)).toContain('MIN("transactions"."date")');
+    expect(query(selection.maxDate)).toContain('MAX("transactions"."date")');
+  });
+
+  it("uses the shared effective side for income and expense sums", () => {
+    const incomeSql = query(selection.incomeAmount);
+    const expenseSql = query(selection.expenseAmount);
+
+    expect(incomeSql).toContain("FILTER (WHERE");
+    expect(incomeSql).toContain("'income'");
+    expect(incomeSql).toContain("COALESCE(");
+    expect(expenseSql).toContain("FILTER (WHERE");
+    expect(expenseSql).toContain("'expense'");
+    expect(expenseSql).toContain("-(SUM(");
+
+    for (const sql of [incomeSql, expenseSql]) {
+      expect(sql).toContain('"transactions"."flow"');
+      expect(sql).toContain('"c"."treat_as_income"');
+      expect(sql).not.toContain('"transaction"."treat_as_income"');
+    }
   });
 });
 

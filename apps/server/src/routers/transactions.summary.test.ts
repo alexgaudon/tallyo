@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { computeTransactionSummary } from "@/routers/transactions";
+import {
+  computeTransactionSummary,
+  computeTransactionSummaryFromAggregate,
+} from "@/routers/transactions";
 
 const threeMonthRows = [
   { amount: 100, date: "2024-01-05" },
@@ -113,5 +116,79 @@ describe("computeTransactionSummary", () => {
       });
       expect(summary.totalAmount / 3).toBe(summary.monthlyAverage);
     });
+  });
+});
+
+describe("computeTransactionSummaryFromAggregate", () => {
+  const aggregate = {
+    totalCount: 4,
+    totalAmount: 700,
+    // 500 income, 200 net outflow (300 expenses minus a 100 refund), 100 transfer.
+    incomeAmount: 500,
+    expenseAmount: 200,
+    minDate: "2024-01-10",
+    maxDate: "2024-03-20",
+  };
+
+  it("keeps existing fields compatible and adds income/expense/net", () => {
+    const summary = computeTransactionSummaryFromAggregate(aggregate, {});
+    expect(summary).toEqual({
+      totalCount: 4,
+      totalAmount: 700,
+      averageAmount: 175,
+      monthlyAverage: undefined,
+      incomeAmount: 500,
+      expenseAmount: 200,
+      netAmount: 300,
+    });
+  });
+
+  it("computes net from effective-side income minus net expenses, excluding transfers", () => {
+    // totalAmount includes the transfer, so net deliberately differs.
+    const summary = computeTransactionSummaryFromAggregate(aggregate, {});
+    expect(summary.totalAmount).toBe(700);
+    expect(summary.netAmount).toBe(300);
+    expect(summary.netAmount).toBe(
+      summary.incomeAmount - summary.expenseAmount,
+    );
+  });
+
+  it("handles an empty aggregate without dividing by zero", () => {
+    const summary = computeTransactionSummaryFromAggregate(
+      {
+        totalCount: 0,
+        totalAmount: 0,
+        incomeAmount: 0,
+        expenseAmount: 0,
+        minDate: null,
+        maxDate: null,
+      },
+      { categories: ["cat-1"] },
+    );
+    expect(summary).toEqual({
+      totalCount: 0,
+      totalAmount: 0,
+      averageAmount: 0,
+      monthlyAverage: undefined,
+      incomeAmount: 0,
+      expenseAmount: 0,
+      netAmount: 0,
+    });
+  });
+
+  it("uses min and max dates for eligible monthly average month span", () => {
+    const summary = computeTransactionSummaryFromAggregate(aggregate, {
+      categories: ["cat-1"],
+    });
+    // Jan -> Mar is three inclusive months.
+    expect(summary.monthlyAverage).toBeCloseTo(700 / 3);
+  });
+
+  it("omits monthly average when more than one category or merchant is selected", () => {
+    expect(
+      computeTransactionSummaryFromAggregate(aggregate, {
+        categories: ["cat-1", "cat-2"],
+      }).monthlyAverage,
+    ).toBeUndefined();
   });
 });
