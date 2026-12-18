@@ -14,18 +14,13 @@ import {
 import { RuleForm } from "@/components/recurring/rule-form";
 import { RecurringRulesTable } from "@/components/recurring/recurring-rules-table";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { RecordDrawer } from "@/components/ui/record-drawer";
 import { pageContentWidth, PageHeader } from "@/components/layout/page-header";
+import { useRecordDrawerUrl } from "@/hooks/use-record-drawer-url";
 import {
-  cadenceValue,
   DEFAULT_RECURRING_RULE_FILTERS,
   DEFAULT_RECURRING_SORT_DIRECTIONS,
+  recurringRulePrefillFromSearch,
   type RecurringRule,
   type RecurringRuleFilters,
   type RecurringRuleSortKey,
@@ -43,8 +38,14 @@ import { orpc, queryClient } from "@/utils/orpc";
 const searchSchema = z.object({
   newRule: z.enum(["open"]).optional(),
   rule: z.string().optional(),
-  name: z.string().optional(),
-  amount: z.string().optional(),
+  name: z
+    .union([z.string(), z.number()])
+    .transform((value) => String(value))
+    .optional(),
+  amount: z
+    .union([z.string(), z.number()])
+    .transform((value) => String(value))
+    .optional(),
   income: z.boolean().optional(),
   anchor: z.string().optional(),
   merchantId: z.string().optional(),
@@ -69,8 +70,6 @@ function RouteComponent() {
   const { data, isLoading } = useQuery(orpc.recurring.list.queryOptions());
   const rules = data?.rules ?? [];
 
-  const [createOpen, setCreateOpen] = useState(search.newRule === "open");
-  const [editRuleId, setEditRuleId] = useState<string | null>(null);
   const [selectedView, setView] = useState<"Upcoming" | "Rules">(
     search.newRule || search.rule ? "Rules" : "Upcoming",
   );
@@ -78,6 +77,12 @@ function RouteComponent() {
   const [ruleFilters, setRuleFilters] = useState<RecurringRuleFilters>(
     DEFAULT_RECURRING_RULE_FILTERS,
   );
+  const [createDirty, setCreateDirty] = useState(false);
+  const [createPending, setCreatePending] = useState(false);
+  const [editDirty, setEditDirty] = useState(false);
+  const [editPending, setEditPending] = useState(false);
+  const editDrawer = useRecordDrawerUrl({ param: "rule" });
+  const createOpen = search.newRule === "open";
 
   useEffect(() => {
     if (!search.rule) return;
@@ -89,29 +94,40 @@ function RouteComponent() {
     return () => cancelAnimationFrame(frame);
   }, [search.rule, rules.length]);
 
-  const prefill = {
-    name: search.name,
-    amount: search.amount,
-    isIncome: search.income,
-    cadence:
-      search.unit && search.interval
-        ? cadenceValue(search.unit, search.interval)
-        : undefined,
-    anchorDate: search.anchor,
-    merchantId: search.merchantId,
-    categoryId: search.categoryId,
-  };
+  const prefill = recurringRulePrefillFromSearch(search);
   const hasPrefill = Boolean(search.name || search.anchor || search.merchantId);
 
-  /** Clear the URL prefill once the create dialog is done with it. */
-  const closeCreate = () => {
-    setCreateOpen(false);
+  /** Clear the URL prefill once the create drawer is done with it. */
+  const closeCreate = (options?: { ignoreBlocker?: boolean }) => {
+    setCreateDirty(false);
+    setCreatePending(false);
     if (search.newRule !== undefined) {
-      navigate({ to: "/recurring", search: {}, replace: true });
+      void navigate({
+        to: "/recurring",
+        search: {},
+        replace: true,
+        ...(options?.ignoreBlocker ? { ignoreBlocker: true } : {}),
+      } as never);
     }
   };
 
-  const editingRule = rules.find((rule) => rule.id === editRuleId) ?? null;
+  const editingRule = editDrawer.recordId
+    ? (rules.find((rule) => rule.id === editDrawer.recordId) ?? null)
+    : null;
+  const editOpen = editDrawer.open && editingRule !== null;
+  const createFormId = "recurring-rule-create-form";
+  const editFormId = `recurring-rule-edit-form-${editingRule?.id ?? "new"}`;
+  const createFormKey = [
+    "create",
+    search.name ?? "",
+    search.amount ?? "",
+    search.income ?? "",
+    search.anchor ?? "",
+    search.merchantId ?? "",
+    search.categoryId ?? "",
+    search.unit ?? "",
+    search.interval ?? "",
+  ].join("-");
 
   const refresh = () => {
     queryClient.invalidateQueries({
@@ -182,7 +198,15 @@ function RouteComponent() {
       <PageHeader
         title="Recurring"
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button
+            type="button"
+            onClick={() =>
+              void navigate({
+                to: "/recurring",
+                search: { newRule: "open" },
+              })
+            }
+          >
             <PlusIcon className="h-4 w-4" />
             <span>New rule</span>
           </Button>
@@ -235,44 +259,123 @@ function RouteComponent() {
             onFiltersChange={setRuleFilters}
             onSortHeader={handleSortHeader}
             onToggle={handleToggle}
-            onEdit={(rule) => setEditRuleId(rule.id)}
+            onEdit={(rule) => editDrawer.openRecord(rule.id)}
             onDelete={(rule) => handleDelete(rule.id)}
           />
         )}
       </div>
 
-      <Dialog open={createOpen} onOpenChange={(open) => !open && closeCreate()}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>New recurring rule</DialogTitle>
-            <DialogDescription>
-              A forecast template — nothing is added to your transactions.
-            </DialogDescription>
-          </DialogHeader>
-          <RuleForm mode="create" prefill={prefill} callback={closeCreate} />
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={editingRule !== null}
-        onOpenChange={(open) => !open && setEditRuleId(null)}
+      <RecordDrawer
+        open={createOpen}
+        onOpenChange={(open) => {
+          if (!open) closeCreate();
+        }}
+        title="New recurring rule"
+        description="A forecast template. Rules forecast future occurrences and never create transactions — nothing is added to your transactions."
+        size="md"
+        dirty={createDirty}
+        dirtyTitle="Discard new recurring rule?"
+        dirtyDescription="Your unsaved rule draft will be lost. Forecast rules never create transactions."
+        discardLabel="Discard draft"
+        keepEditingLabel="Keep editing"
+        onDiscard={() => {
+          setCreateDirty(false);
+          setCreatePending(false);
+        }}
+        contentKey={createFormKey}
+        footer={(requestClose) => (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={requestClose}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={createFormId}
+              disabled={createPending}
+              className="w-full sm:w-auto"
+            >
+              {createPending ? "Creating..." : "Create rule"}
+            </Button>
+          </>
+        )}
       >
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>Edit recurring rule</DialogTitle>
-            <DialogDescription>
-              Cadence changes take effect for every future occurrence.
-            </DialogDescription>
-          </DialogHeader>
-          {editingRule ? (
-            <RuleForm
-              mode="edit"
-              rule={editingRule}
-              callback={() => setEditRuleId(null)}
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
+        <RuleForm
+          key={createFormKey}
+          mode="create"
+          formId={createFormId}
+          hideSubmit
+          prefill={prefill}
+          onDirtyChange={setCreateDirty}
+          onPendingChange={setCreatePending}
+          callback={() => closeCreate({ ignoreBlocker: true })}
+        />
+      </RecordDrawer>
+
+      <RecordDrawer
+        open={editOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditDirty(false);
+            setEditPending(false);
+            editDrawer.closeRecord();
+          }
+        }}
+        title={`Edit ${editingRule?.name ?? "recurring rule"}`}
+        description="Update this forecast template. Changes apply to future occurrences; rules never create transactions."
+        size="md"
+        dirty={editDirty}
+        dirtyTitle="Discard rule changes?"
+        dirtyDescription="Your unsaved edits will be lost. Forecast rules never create transactions."
+        discardLabel="Discard edits"
+        keepEditingLabel="Keep editing"
+        onDiscard={() => {
+          setEditDirty(false);
+          setEditPending(false);
+        }}
+        contentKey={editingRule?.id}
+        footer={(requestClose) => (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={requestClose}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={editFormId}
+              disabled={editPending}
+              className="w-full sm:w-auto"
+            >
+              {editPending ? "Saving..." : "Save changes"}
+            </Button>
+          </>
+        )}
+      >
+        {editingRule ? (
+          <RuleForm
+            key={editingRule.id}
+            mode="edit"
+            rule={editingRule}
+            formId={editFormId}
+            hideSubmit
+            onDirtyChange={setEditDirty}
+            onPendingChange={setEditPending}
+            callback={() => {
+              setEditDirty(false);
+              setEditPending(false);
+              editDrawer.closeRecord({ replace: true, ignoreBlocker: true });
+            }}
+          />
+        ) : null}
+      </RecordDrawer>
     </div>
   );
 }

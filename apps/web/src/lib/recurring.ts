@@ -43,6 +43,49 @@ export function cadenceLabel(unit: string, interval: number): string {
   );
 }
 
+export interface RecurringRulePrefillValues {
+  name?: string;
+  /** Dollars, unsigned; the side comes from `isIncome`. */
+  amount?: string;
+  isIncome?: boolean;
+  cadence?: string;
+  anchorDate?: string;
+  merchantId?: string;
+  categoryId?: string;
+}
+
+export interface RecurringRulePrefillSearch {
+  name?: string;
+  amount?: string;
+  income?: boolean;
+  anchor?: string;
+  merchantId?: string;
+  categoryId?: string;
+  unit?: RecurringRule["unit"];
+  interval?: number;
+}
+
+/**
+ * Maps URL prefill params (seeded from a transaction's "Make recurring" action)
+ * onto the RuleForm fields without inventing schedule defaults.
+ */
+export function recurringRulePrefillFromSearch(
+  search: RecurringRulePrefillSearch,
+): RecurringRulePrefillValues {
+  return {
+    name: search.name,
+    amount: search.amount,
+    isIncome: search.income,
+    cadence:
+      search.unit && search.interval
+        ? cadenceValue(search.unit, search.interval)
+        : undefined,
+    anchorDate: search.anchor,
+    merchantId: search.merchantId,
+    categoryId: search.categoryId,
+  };
+}
+
 /** Short relative label for an occurrence date: "Today", "In 3 days", "4 days ago". */
 export function occurrenceCountdown(date: string, today = new Date()): string {
   const day = new Date(`${date}T00:00:00`);

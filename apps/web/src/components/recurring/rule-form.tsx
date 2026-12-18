@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import { CalendarIcon } from "lucide-react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -120,11 +121,21 @@ export function RuleForm({
   rule,
   prefill,
   callback,
+  formId,
+  hideSubmit = false,
+  onDirtyChange,
+  onPendingChange,
 }: {
   mode: "create" | "edit";
   rule?: RecurringRule;
   prefill?: RuleFormPrefill;
   callback?: () => void;
+  /** Optional id so a shared drawer footer can submit the form. */
+  formId?: string;
+  /** Hide the inline submit button when the drawer owns the footer actions. */
+  hideSubmit?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const form = useForm<FormValues>({
     defaultValues:
@@ -139,6 +150,15 @@ export function RuleForm({
     orpc.recurring.update.mutationOptions({}),
   );
   const isPending = isCreating || isUpdating;
+  const isDirty = form.formState.isDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    onPendingChange?.(isPending);
+  }, [isPending, onPendingChange]);
 
   const isIncome = form.watch("isIncome");
   const cadence = form.watch("cadence");
@@ -189,7 +209,11 @@ export function RuleForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="w-full space-y-4">
+      <form
+        id={formId}
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="w-full space-y-4"
+      >
         {/* Expense/Income picker */}
         <div className="flex mb-2">
           <button
@@ -200,7 +224,9 @@ export function RuleForm({
                 ? "border-primary bg-muted"
                 : "border-transparent bg-transparent hover:bg-muted",
             )}
-            onClick={() => form.setValue("isIncome", false)}
+            onClick={() =>
+              form.setValue("isIncome", false, { shouldDirty: true })
+            }
             tabIndex={0}
             aria-pressed={!isIncome}
           >
@@ -214,7 +240,9 @@ export function RuleForm({
                 ? "border-primary bg-muted"
                 : "border-transparent bg-transparent hover:bg-muted",
             )}
-            onClick={() => form.setValue("isIncome", true)}
+            onClick={() =>
+              form.setValue("isIncome", true, { shouldDirty: true })
+            }
             tabIndex={0}
             aria-pressed={isIncome}
           >
@@ -402,13 +430,15 @@ export function RuleForm({
           />
         ) : null}
 
-        <Button type="submit" className="w-full" disabled={isPending}>
-          {isPending
-            ? "Saving..."
-            : mode === "edit"
-              ? "Save changes"
-              : "Create rule"}
-        </Button>
+        {hideSubmit ? null : (
+          <Button type="submit" className="w-full" disabled={isPending}>
+            {isPending
+              ? "Saving..."
+              : mode === "edit"
+                ? "Save changes"
+                : "Create rule"}
+          </Button>
+        )}
       </form>
     </Form>
   );

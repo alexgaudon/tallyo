@@ -6,6 +6,7 @@ import {
   groupOccurrencesByDate,
   occurrenceStatusLabel,
   occurrenceTypeLabel,
+  recurringRulePrefillFromSearch,
   recurringRuleStatus,
   recurringRuleStatusLabel,
   type RecurringRule,
@@ -286,5 +287,53 @@ describe("filterAndSortRecurringRules", () => {
     expect(
       filterAndSortRecurringRules(ties, { sort: "name" }).map((r) => r.id),
     ).toEqual(["a", "b"]);
+  });
+});
+
+describe("recurringRulePrefillFromSearch", () => {
+  it("maps transaction-seeded URL prefill onto RuleForm values", () => {
+    expect(
+      recurringRulePrefillFromSearch({
+        name: "Blue Bottle Coffee",
+        amount: "18.4",
+        income: false,
+        anchor: "2026-12-18",
+        merchantId: "m-1",
+        categoryId: "c-1",
+      }),
+    ).toEqual({
+      name: "Blue Bottle Coffee",
+      amount: "18.4",
+      isIncome: false,
+      cadence: undefined,
+      anchorDate: "2026-12-18",
+      merchantId: "m-1",
+      categoryId: "c-1",
+    });
+  });
+
+  it("maps cadence unit and interval while leaving missing fields undefined", () => {
+    expect(
+      recurringRulePrefillFromSearch({
+        name: "Paycheck",
+        amount: "2500",
+        income: true,
+        anchor: "2026-12-04",
+        unit: "weekly",
+        interval: 2,
+      }),
+    ).toEqual({
+      name: "Paycheck",
+      amount: "2500",
+      isIncome: true,
+      cadence: "weekly:2",
+      anchorDate: "2026-12-04",
+      merchantId: undefined,
+      categoryId: undefined,
+    });
+
+    expect(
+      recurringRulePrefillFromSearch({ unit: "monthly" }).cadence,
+    ).toBeUndefined();
   });
 });
