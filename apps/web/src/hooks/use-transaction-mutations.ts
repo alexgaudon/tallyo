@@ -177,20 +177,34 @@ export function useTransactionMutations(
           view.queryKey,
         );
         const previousSession = queryClient.getQueryData(sessionQueryKey);
-        const wasReviewed = previousData?.transactions.find(
-          (tx) => tx.id === id,
-        )?.reviewed;
+        const existing = previousData?.transactions.find((tx) => tx.id === id);
+        const wasReviewed = existing?.reviewed;
+        const nextReviewed =
+          wasReviewed === undefined ? undefined : !wasReviewed;
+        const leavesFilteredView =
+          nextReviewed !== undefined &&
+          ((search.review === "unreviewed" && nextReviewed) ||
+            (search.review === "reviewed" && !nextReviewed));
 
-        queryClient.setQueryData<LedgerViewData>(view.queryKey, (old) =>
-          old
-            ? {
-                ...old,
-                transactions: old.transactions.map((tx) =>
-                  tx.id === id ? { ...tx, reviewed: !tx.reviewed } : tx,
-                ),
-              }
-            : old,
-        );
+        if (previousData && existing && leavesFilteredView) {
+          // Remove a reviewed row from the queue before the server responds so
+          // rapid review clicks always advance to the next transaction.
+          queryClient.setQueryData<LedgerViewData>(
+            view.queryKey,
+            removeTransaction(previousData, id),
+          );
+        } else {
+          queryClient.setQueryData<LedgerViewData>(view.queryKey, (old) =>
+            old
+              ? {
+                  ...old,
+                  transactions: old.transactions.map((tx) =>
+                    tx.id === id ? { ...tx, reviewed: !tx.reviewed } : tx,
+                  ),
+                }
+              : old,
+          );
+        }
         if (wasReviewed !== undefined) {
           patchUnreviewedCount(wasReviewed ? 1 : -1);
         }
