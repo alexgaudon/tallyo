@@ -45,3 +45,11 @@ incoming or outgoing amounts. Keep the category palette consistent between
 the donut and income flow. Show complete rows at rest; disclose the full
 recurring list and category details explicitly. Use the existing financial
 queries and URL-owned transaction lens.
+
+## Recurring forecast
+
+Lead with a compact cash-flow strip for the next 30 days. Use neutral
+amounts for expected income and outgoing, and outcome color for the net.
+Below it, show a chronological forecast first and keep rule management in
+its own view. Recorded and overdue occurrences stay visible with their own
+labels, outside the future unpaid totals.

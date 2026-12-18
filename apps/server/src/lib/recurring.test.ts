@@ -4,11 +4,39 @@ import {
   nextOccurrence,
   nextOccurrences,
   occurrenceAt,
+  summarizeProjectedRecurring,
   type RecurrenceSpec,
 } from "@/lib/recurring";
 
 // Fixed "today" so date-dependent results are deterministic.
 const TODAY = "2026-12-17";
+
+describe("summarizeProjectedRecurring", () => {
+  it("sums future unpaid occurrences without counting recorded or overdue rows", () => {
+    expect(
+      summarizeProjectedRecurring([
+        { amount: 250000, status: "projected", isAmountEstimated: false },
+        { amount: -95000, status: "projected", isAmountEstimated: true },
+        { amount: -3000, status: "projected", isAmountEstimated: false },
+        { amount: 100000, status: "recorded", isAmountEstimated: false },
+        { amount: -5000, status: "overdue", isAmountEstimated: false },
+      ]),
+    ).toEqual({
+      income: 250000,
+      outgoing: 98000,
+      net: 152000,
+      estimated: true,
+    });
+  });
+
+  it("reports a shortfall when outgoing exceeds income", () => {
+    expect(
+      summarizeProjectedRecurring([
+        { amount: -3500, status: "projected", isAmountEstimated: false },
+      ]),
+    ).toEqual({ income: 0, outgoing: 3500, net: -3500, estimated: false });
+  });
+});
 
 const weekly: RecurrenceSpec = {
   unit: "weekly",

@@ -8,6 +8,10 @@ import { format, parseISO } from "date-fns";
 import { PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+  RecurringOccurrences,
+  RecurringSummary,
+} from "@/components/recurring/recurring-forecast";
 import { RuleTransactionsPopover } from "@/components/recurring/rule-transactions-popover";
 import { RuleForm } from "@/components/recurring/rule-form";
 import {
@@ -31,7 +35,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/layout/page-header";
+import { pageContentWidth, PageHeader } from "@/components/layout/page-header";
 import { Panel } from "@/components/ui/panel";
 import {
   cadenceLabel,
@@ -79,6 +83,16 @@ function RouteComponent() {
 
   const [createOpen, setCreateOpen] = useState(search.newRule === "open");
   const [editRuleId, setEditRuleId] = useState<string | null>(null);
+  const [view, setView] = useState<"Upcoming" | "Rules">(
+    search.newRule ? "Rules" : "Upcoming",
+  );
+  const [ruleType, setRuleType] = useState("all");
+  const visibleRules =
+    ruleType === "all"
+      ? rules
+      : rules.filter((rule) =>
+          ruleType === "income" ? rule.amount > 0 : rule.amount < 0,
+        );
 
   const prefill = {
     name: search.name,
@@ -161,42 +175,101 @@ function RouteComponent() {
         }
       />
 
-      <div className="mx-auto max-w-screen-2xl px-4 py-8 lg:px-8">
-        <Panel
-          title="Rules"
-          description="Recurring rules forecast upcoming activity. They never create transactions."
-          dense={false}
+      <div className={cn(pageContentWidth, "space-y-4 py-5 sm:py-6")}>
+        <RecurringSummary />
+        <div
+          role="group"
+          aria-label="Recurring view"
+          className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
         >
-          {isLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Loading rules...
-            </p>
-          ) : rules.length === 0 ? (
-            <EmptyState
-              icon={<RepeatIcon className="h-10 w-10 text-muted-foreground" />}
-              title="No recurring rules yet"
-              description={
-                hasPrefill
-                  ? "The prefilled rule below is ready to review."
-                  : "Create a rule for rent, subscriptions, or paychecks to see what's coming up on the dashboard."
-              }
-              bordered={false}
-            />
-          ) : (
-            <div className="divide-y divide-border/40">
-              {rules.map((rule) => (
-                <RuleRow
-                  key={rule.id}
-                  rule={rule}
-                  isDeleting={isDeleting}
-                  onToggle={() => handleToggle(rule)}
-                  onEdit={() => setEditRuleId(rule.id)}
-                  onDelete={() => handleDelete(rule.id)}
-                />
-              ))}
-            </div>
-          )}
-        </Panel>
+          {(["Upcoming", "Rules"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              onClick={() => setView(option)}
+              aria-pressed={view === option}
+              className={cn(
+                "min-h-9 cursor-pointer rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
+                view === option
+                  ? "bg-card text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+        {view === "Upcoming" ? (
+          <RecurringOccurrences />
+        ) : (
+          <Panel
+            variant="dashboard"
+            title="Recurring rules"
+            className="gap-2"
+            actions={
+              rules.length > 0 && (
+                <select
+                  aria-label="Filter by rule type"
+                  value={ruleType}
+                  onChange={(event) => setRuleType(event.target.value)}
+                  className="min-h-9 rounded-md border border-border bg-card px-2 text-sm text-foreground"
+                >
+                  <option value="all">All types</option>
+                  <option value="income">Income</option>
+                  <option value="outgoing">Outgoing</option>
+                </select>
+              )
+            }
+          >
+            {isLoading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Loading rules...
+              </p>
+            ) : rules.length === 0 ? (
+              <EmptyState
+                icon={
+                  <RepeatIcon className="h-10 w-10 text-muted-foreground" />
+                }
+                title="No recurring rules yet"
+                description={
+                  hasPrefill
+                    ? "The prefilled rule below is ready to review."
+                    : "Create a rule for rent, subscriptions, or paychecks to see what's coming up on the dashboard."
+                }
+                bordered={false}
+              />
+            ) : visibleRules.length === 0 ? (
+              <p className="py-4 text-sm text-muted-foreground">
+                No rules of this type.
+              </p>
+            ) : (
+              <div className="divide-y divide-border/65">
+                <div
+                  className={cn(
+                    "hidden gap-x-3 px-2 py-2 text-xs font-medium text-muted-foreground lg:grid",
+                    RULE_ROW_COLUMNS,
+                  )}
+                >
+                  <span>Name</span>
+                  <span>Frequency</span>
+                  <span>Next date</span>
+                  <span className="text-right">Amount</span>
+                  <span className="text-right">Status and actions</span>
+                </div>
+                {visibleRules.map((rule) => (
+                  <RuleRow
+                    key={rule.id}
+                    rule={rule}
+                    isDeleting={isDeleting}
+                    onToggle={() => handleToggle(rule)}
+                    onEdit={() => setEditRuleId(rule.id)}
+                    onDelete={() => handleDelete(rule.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </Panel>
+        )}
       </div>
 
       <Dialog open={createOpen} onOpenChange={(open) => !open && closeCreate()}>
@@ -236,7 +309,7 @@ function RouteComponent() {
 }
 
 const RULE_ROW_COLUMNS =
-  "grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.6fr)_130px_minmax(7rem,auto)_110px_auto_auto]";
+  "grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_7rem_9rem_7rem_13rem]";
 
 function RuleRow({
   rule,
@@ -254,7 +327,7 @@ function RuleRow({
   return (
     <div
       className={cn(
-        "grid items-center gap-x-3 gap-y-1 px-3 py-3 transition-soft hover:bg-muted/40",
+        "grid items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors hover:bg-muted/40",
         RULE_ROW_COLUMNS,
         !rule.isActive && "opacity-60",
       )}
@@ -262,7 +335,7 @@ function RuleRow({
       {/* Name + merchant/category */}
       <div className="col-start-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium text-foreground">
+          <span className="wrap-anywhere text-sm font-medium text-foreground">
             {rule.name}
           </span>
           {rule.isAmountEstimated ? (
@@ -280,12 +353,12 @@ function RuleRow({
       </div>
 
       {/* Cadence */}
-      <div className="col-span-2 text-xs text-muted-foreground sm:col-span-1">
+      <div className="col-start-1 row-start-2 text-xs text-muted-foreground lg:col-auto lg:row-auto">
         {cadenceLabel(rule.unit, rule.interval)}
       </div>
 
       {/* Next occurrence */}
-      <div className="col-span-2 min-w-0 sm:col-span-1">
+      <div className="col-start-2 row-start-2 min-w-0 text-right lg:col-auto lg:row-auto lg:text-left">
         {rule.nextOccurrenceDate ? (
           <span className="text-xs text-muted-foreground">
             {format(parseISO(rule.nextOccurrenceDate), "MMM d")}
@@ -299,16 +372,15 @@ function RuleRow({
       </div>
 
       {/* Amount */}
-      <div className="col-span-2 sm:col-span-1 sm:justify-self-end">
+      <div className="col-start-2 row-start-1 justify-self-end lg:col-auto lg:row-auto">
         <CurrencyAmount
           amount={rule.amount}
-          showColor
           className="text-sm font-semibold"
         />
       </div>
 
       {/* Active toggle + actions */}
-      <div className="col-span-2 flex items-center justify-end gap-1 sm:col-span-1">
+      <div className="col-span-2 row-start-3 flex flex-wrap items-center justify-end gap-1 lg:col-span-1 lg:row-auto">
         <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
           <input
             type="checkbox"

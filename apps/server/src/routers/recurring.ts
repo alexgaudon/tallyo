@@ -8,6 +8,7 @@ import {
   nextOccurrence,
   nextOccurrences,
   type RecurrenceSpec,
+  summarizeProjectedRecurring,
 } from "@/lib/recurring";
 import { protectedProcedure } from "../lib/orpc";
 
@@ -258,7 +259,12 @@ export const recurringRouter = {
         );
 
       if (rules.length === 0) {
-        return { range: { from, to }, items: [] };
+        return {
+          range: { from, to },
+          items: [],
+          summary: summarizeProjectedRecurring([]),
+          totalItems: 0,
+        };
       }
 
       // One transaction fetch for every merchant-linked rule in the horizon
@@ -347,10 +353,14 @@ export const recurringRouter = {
         .filter((item) => item.status !== "dropped")
         // Past occurrences lead the list (they are the actionable ones),
         // then chronological order.
-        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-        .slice(0, MAX_UPCOMING_ITEMS);
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
-      return { range: { from, to }, items };
+      return {
+        range: { from, to },
+        items: items.slice(0, MAX_UPCOMING_ITEMS),
+        summary: summarizeProjectedRecurring(items),
+        totalItems: items.length,
+      };
     }),
 
   /**

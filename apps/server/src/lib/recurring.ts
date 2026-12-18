@@ -39,6 +39,26 @@ export interface Occurrence {
   index: number;
 }
 
+/** Cash still expected inside the selected horizon, before the display cap. */
+export function summarizeProjectedRecurring(
+  items: ReadonlyArray<{
+    amount: number;
+    status: string;
+    isAmountEstimated: boolean;
+  }>,
+) {
+  let income = 0;
+  let outgoing = 0;
+  let estimated = false;
+  for (const item of items) {
+    if (item.status !== "projected") continue;
+    if (item.amount > 0) income += item.amount;
+    else outgoing -= item.amount;
+    estimated ||= item.isAmountEstimated;
+  }
+  return { income, outgoing, net: income - outgoing, estimated };
+}
+
 /** Hard caps so a pathological rule can never loop the request. */
 const MAX_OCCURRENCES = 200;
 const MAX_ITERATIONS = 5_000;
