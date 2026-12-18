@@ -60,3 +60,43 @@ export function occurrenceCountdown(date: string, today = new Date()): string {
   if (diff > 1) return `In ${diff} days`;
   return `${Math.abs(diff)} days ago`;
 }
+
+/** Horizons offered by the upcoming forecast (server accepts 1-90). */
+export const FORECAST_HORIZON_OPTIONS = [7, 14, 30, 90] as const;
+
+export type ForecastHorizonDays = (typeof FORECAST_HORIZON_OPTIONS)[number];
+
+export interface OccurrenceDateGroup<T> {
+  date: string;
+  items: T[];
+}
+
+/**
+ * Groups forecast occurrences into chronological `yyyy-MM-dd` date groups.
+ * Items inside a date keep their input order; the input array is not mutated.
+ */
+export function groupOccurrencesByDate<T extends { date: string }>(
+  items: readonly T[],
+): OccurrenceDateGroup<T>[] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const existing = groups.get(item.date);
+    if (existing) existing.push(item);
+    else groups.set(item.date, [item]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, grouped]) => ({ date, items: grouped }));
+}
+
+export function occurrenceTypeLabel(amount: number): string {
+  return amount > 0 ? "Income" : "Outgoing";
+}
+
+export function occurrenceStatusLabel(
+  status: "projected" | "recorded" | "overdue",
+): string {
+  if (status === "overdue") return "Overdue";
+  if (status === "recorded") return "Recorded";
+  return "Expected";
+}

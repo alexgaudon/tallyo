@@ -1,4 +1,5 @@
 import {
+  addDays,
   addMonths,
   addWeeks,
   format,
@@ -62,6 +63,49 @@ export interface MonthlyEquivalentSummary {
   windowMonths: number;
 }
 
+export interface UpcomingRule extends RecurrenceSpec {
+  id: string;
+  name: string;
+  amount: number;
+  isAmountEstimated: boolean;
+  isActive: boolean;
+  merchantId: string | null;
+  categoryId: string | null;
+}
+
+export interface UpcomingTransactionMatch {
+  id: string;
+  merchantId: string | null;
+  date: string;
+}
+
+export type UpcomingStatus = "projected" | "recorded" | "overdue";
+
+export interface UpcomingForecastItem {
+  key: string;
+  ruleId: string;
+  name: string;
+  amount: number;
+  isAmountEstimated: boolean;
+  date: string;
+  status: UpcomingStatus;
+  matchedTransactionId: string | null;
+  merchantId: string | null;
+  categoryId: string | null;
+  unit: RecurringUnit;
+  interval: number;
+}
+
+export interface UpcomingForecast {
+  range: { from: string; to: string };
+  /** Capped for rendering; `summary` and `totalItems` cover the full window. */
+  items: UpcomingForecastItem[];
+  summary: ReturnType<typeof summarizeProjectedRecurring>;
+  totalItems: number;
+  displayLimit: number;
+  statusCounts: Record<UpcomingStatus, number>;
+}
+
 /** Cash still expected inside the selected horizon, before the display cap. */
 export function summarizeProjectedRecurring(
   items: ReadonlyArray<{
@@ -92,6 +136,16 @@ const MAX_ITERATIONS = 5_000;
  * rules that already started use their exact cadence instead.
  */
 export const MONTHLY_EQUIVALENT_WINDOW_MONTHS = 12;
+
+/** How many days back an unmet occurrence stays visible as "expected". */
+export const OVERDUE_GRACE_DAYS = 5;
+/** Tolerance around an occurrence date for finding its real transaction. */
+export const RECORDED_MATCH_DAYS = 5;
+/** Default and bounds for the upcoming horizon, in days. */
+export const DEFAULT_HORIZON_DAYS = 14;
+export const MAX_HORIZON_DAYS = 90;
+/** Response cap so a huge horizon stays a list, not a firehose. */
+export const MAX_UPCOMING_ITEMS = 100;
 
 /** Parses `yyyy-MM-dd` into a local-midnight date, the app's day convention. */
 function parseDay(iso: string): Date {
@@ -348,5 +402,136 @@ export function summarizeMonthlyEquivalent(
       estimated,
     },
     windowMonths: MONTHLY_EQUIVALENT_WINDOW_MONTHS,
+  };
+}
+
+/** Whole-day difference between two `yyyy-MM-dd` strings. */
+function dayDiff(a: string, b: string): number {
+  return Math.round(
+    (parseDay(a).getTime() - parseDay(b).getTime()) / (24 * 60 * 60 * 1000),
+  );
+}
+
+/** Inclusive occurrence window shown by the forecast for `today` + `days`. */
+export function upcomingRange(
+  today: string,
+  days: number,
+): { from: string; to: string } {
+  const todayDate = parseDay(today);
+  return {
+    from: toDay(subDays(todayDate, OVERDUE_GRACE_DAYS)),
+    to: toDay(addDays(todayDate, days)),
+  };
+}
+
+/**
+ * Transaction dates that could match an occurrence in the forecast window:
+ * widened by the recorded-match tolerance on both sides. Callers still scope
+ * the query to the user and merchant ids.
+ */
+export function upcomingMatchRange(
+  today: string,
+  days: number,
+): { from: string; to: string } {
+  const todayDate = parseDay(today);
+  return {
+    from: toDay(subDays(todayDate, OVERDUE_GRACE_DAYS + RECORDED_MATCH_DAYS)),
+    to: toDay(addDays(todayDate, days + RECORDED_MATCH_DAYS)),
+  };
+}
+
+/**
+ * Builds the upcoming forecast from active rules and already user-scoped
+ * candidate transactions. Matching stays on the existing semantics (same
+ * merchant, date within ±5 days); a matched transaction id is exposed only when
+ * exactly one candidate matches that occurrence, so the UI never guesses.
+ *
+ * Period totals and status counts are computed over the full requested window
+ * before `displayLimit` trims the returned list.
+ */
+export function buildUpcomingForecast({
+  rules,
+  transactions,
+  today,
+  days = DEFAULT_HORIZON_DAYS,
+  displayLimit = MAX_UPCOMING_ITEMS,
+}: {
+  rules: ReadonlyArray<UpcomingRule>;
+  transactions: ReadonlyArray<UpcomingTransactionMatch>;
+  today: string;
+  days?: number;
+  displayLimit?: number;
+}): UpcomingForecast {
+  const range = upcomingRange(today, days);
+  const items: UpcomingForecastItem[] = [];
+
+  for (const rule of rules) {
+    if (!rule.isActive) continue;
+    const spec: RecurrenceSpec = {
+      unit: rule.unit,
+      interval: rule.interval,
+      anchorDate: rule.anchorDate,
+      dayOfMonth: rule.dayOfMonth,
+      endDate: rule.endDate,
+    };
+
+    for (const occurrence of nextOccurrences(spec, range.from, range.to)) {
+      const matches = rule.merchantId
+        ? transactions.filter(
+            (row) =>
+              row.merchantId === rule.merchantId &&
+              Math.abs(dayDiff(row.date, occurrence.date)) <=
+                RECORDED_MATCH_DAYS,
+          )
+        : [];
+
+      let status: UpcomingStatus | "dropped";
+      if (matches.length > 0) {
+        status = "recorded";
+      } else if (occurrence.date < today) {
+        // Without a merchant there is no honest way to verify the bill, so
+        // past occurrences are dropped instead of nagging forever.
+        status = rule.merchantId ? "overdue" : "dropped";
+      } else {
+        status = "projected";
+      }
+      if (status === "dropped") continue;
+
+      items.push({
+        key: `${rule.id}:${occurrence.date}`,
+        ruleId: rule.id,
+        name: rule.name,
+        amount: rule.amount,
+        isAmountEstimated: rule.isAmountEstimated,
+        date: occurrence.date,
+        status,
+        matchedTransactionId:
+          status === "recorded" && matches.length === 1 ? matches[0].id : null,
+        merchantId: rule.merchantId,
+        categoryId: rule.categoryId,
+        unit: rule.unit,
+        interval: rule.interval,
+      });
+    }
+  }
+
+  items.sort((a, b) =>
+    a.date === b.date ? a.key.localeCompare(b.key) : a.date < b.date ? -1 : 1,
+  );
+
+  const statusCounts: Record<UpcomingStatus, number> = {
+    projected: 0,
+    recorded: 0,
+    overdue: 0,
+  };
+  for (const item of items) statusCounts[item.status] += 1;
+
+  return {
+    range,
+    items: items.slice(0, Math.max(0, displayLimit)),
+    summary: summarizeProjectedRecurring(items),
+    totalItems: items.length,
+    displayLimit,
+    statusCounts,
   };
 }

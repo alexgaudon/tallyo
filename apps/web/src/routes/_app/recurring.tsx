@@ -6,12 +6,11 @@ import {
 } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
 import { PencilIcon, PlusIcon, RepeatIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   RecurringMonthlyOverview,
   RecurringOccurrences,
-  RecurringSummary,
 } from "@/components/recurring/recurring-forecast";
 import { RuleTransactionsPopover } from "@/components/recurring/rule-transactions-popover";
 import { RuleForm } from "@/components/recurring/rule-form";
@@ -56,6 +55,7 @@ import { orpc, queryClient } from "@/utils/orpc";
  */
 const searchSchema = z.object({
   newRule: z.enum(["open"]).optional(),
+  rule: z.string().optional(),
   name: z.string().optional(),
   amount: z.string().optional(),
   income: z.boolean().optional(),
@@ -84,9 +84,10 @@ function RouteComponent() {
 
   const [createOpen, setCreateOpen] = useState(search.newRule === "open");
   const [editRuleId, setEditRuleId] = useState<string | null>(null);
-  const [view, setView] = useState<"Upcoming" | "Rules">(
-    search.newRule ? "Rules" : "Upcoming",
+  const [selectedView, setView] = useState<"Upcoming" | "Rules">(
+    search.newRule || search.rule ? "Rules" : "Upcoming",
   );
+  const view = search.rule ? "Rules" : selectedView;
   const [ruleType, setRuleType] = useState("all");
   const visibleRules =
     ruleType === "all"
@@ -94,6 +95,16 @@ function RouteComponent() {
       : rules.filter((rule) =>
           ruleType === "income" ? rule.amount > 0 : rule.amount < 0,
         );
+
+  useEffect(() => {
+    if (!search.rule) return;
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById(`recurring-rule-${search.rule}`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [search.rule, rules.length]);
 
   const prefill = {
     name: search.name,
@@ -181,7 +192,6 @@ function RouteComponent() {
 
       <div className={cn(pageContentWidth, "space-y-4 py-5 sm:py-6")}>
         <RecurringMonthlyOverview />
-        <RecurringSummary />
         <div
           role="group"
           aria-label="Recurring view"
@@ -191,7 +201,16 @@ function RouteComponent() {
             <button
               key={option}
               type="button"
-              onClick={() => setView(option)}
+              onClick={() => {
+                setView(option);
+                if (option === "Upcoming" && search.rule) {
+                  void navigate({
+                    to: "/recurring",
+                    search: {},
+                    replace: true,
+                  });
+                }
+              }}
               aria-pressed={view === option}
               className={cn(
                 "min-h-9 cursor-pointer rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
@@ -265,6 +284,7 @@ function RouteComponent() {
                   <RuleRow
                     key={rule.id}
                     rule={rule}
+                    highlighted={search.rule === rule.id}
                     isDeleting={isDeleting}
                     onToggle={() => handleToggle(rule)}
                     onEdit={() => setEditRuleId(rule.id)}
@@ -318,12 +338,14 @@ const RULE_ROW_COLUMNS =
 
 function RuleRow({
   rule,
+  highlighted,
   isDeleting,
   onToggle,
   onEdit,
   onDelete,
 }: {
   rule: RecurringRule;
+  highlighted: boolean;
   isDeleting: boolean;
   onToggle: () => void;
   onEdit: () => void;
@@ -331,10 +353,12 @@ function RuleRow({
 }) {
   return (
     <div
+      id={`recurring-rule-${rule.id}`}
       className={cn(
-        "grid items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors hover:bg-muted/40",
+        "grid scroll-mt-20 items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors hover:bg-muted/40",
         RULE_ROW_COLUMNS,
         !rule.isActive && "opacity-60",
+        highlighted && "bg-primary/5 ring-1 ring-primary/30",
       )}
     >
       {/* Name + merchant/category */}

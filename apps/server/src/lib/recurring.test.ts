@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  buildUpcomingForecast,
   computeCommittedRecurring,
   nextOccurrence,
   nextOccurrences,
@@ -7,6 +8,7 @@ import {
   summarizeMonthlyEquivalent,
   summarizeProjectedRecurring,
   type RecurrenceSpec,
+  type UpcomingRule,
 } from "@/lib/recurring";
 
 // Fixed "today" so date-dependent results are deterministic.
@@ -493,5 +495,299 @@ describe("summarizeMonthlyEquivalent", () => {
     );
     expect(activeEstimated.monthlyEquivalent.estimated).toBe(true);
     expect(activeEstimated.monthlyEquivalent.outgoing).toBe(12000);
+  });
+
+  it("stays separate from the selected-date unpaid forecast", () => {
+    const yearlyRule: UpcomingRule = {
+      id: "yearly",
+      name: "Insurance",
+      unit: "yearly",
+      interval: 1,
+      anchorDate: "2026-01-15",
+      dayOfMonth: null,
+      endDate: null,
+      amount: -120000,
+      isActive: true,
+      isAmountEstimated: false,
+      merchantId: null,
+      categoryId: null,
+    };
+    const monthly = summarizeMonthlyEquivalent([yearlyRule], TODAY);
+    const upcoming = buildUpcomingForecast({
+      rules: [yearlyRule],
+      transactions: [],
+      today: TODAY,
+      days: 7,
+    });
+
+    expect(monthly.monthlyEquivalent.outgoing).toBe(10000);
+    expect(upcoming.items).toEqual([]);
+    expect(upcoming.summary).toEqual({
+      income: 0,
+      outgoing: 0,
+      net: 0,
+      estimated: false,
+    });
+  });
+});
+
+function upcomingRule(overrides: Partial<UpcomingRule> = {}): UpcomingRule {
+  return {
+    id: "rule-1",
+    name: "Rule",
+    unit: "monthly",
+    interval: 1,
+    anchorDate: "2026-11-17",
+    dayOfMonth: null,
+    endDate: null,
+    amount: -1000,
+    isActive: true,
+    isAmountEstimated: false,
+    merchantId: null,
+    categoryId: null,
+    ...overrides,
+  };
+}
+
+describe("buildUpcomingForecast", () => {
+  it("honors grace and horizon boundaries inclusively", () => {
+    const result = buildUpcomingForecast({
+      rules: [
+        upcomingRule({
+          id: "from-edge",
+          anchorDate: "2026-11-12",
+          merchantId: "m1",
+        }),
+        upcomingRule({
+          id: "to-edge",
+          unit: "weekly",
+          anchorDate: "2026-12-24",
+          amount: 2000,
+        }),
+        upcomingRule({
+          id: "too-far",
+          unit: "weekly",
+          anchorDate: "2026-12-25",
+          amount: 3000,
+        }),
+        upcomingRule({
+          id: "too-old",
+          anchorDate: "2026-11-11",
+          merchantId: "m2",
+          amount: 4000,
+        }),
+      ],
+      transactions: [],
+      today: TODAY,
+      days: 7,
+    });
+
+    expect(result.range).toEqual({ from: "2026-12-12", to: "2026-12-24" });
+    expect(result.items.map((item) => [item.date, item.status])).toEqual([
+      ["2026-12-12", "overdue"],
+      ["2026-12-24", "projected"],
+    ]);
+    expect(result.summary).toEqual({
+      income: 2000,
+      outgoing: 0,
+      net: 2000,
+      estimated: false,
+    });
+    expect(result.totalItems).toBe(2);
+  });
+
+  it("supports the 90-day horizon and includes its exact last day", () => {
+    const result = buildUpcomingForecast({
+      rules: [
+        upcomingRule({
+          id: "weekly",
+          unit: "weekly",
+          anchorDate: "2026-12-18",
+          amount: 1000,
+        }),
+        upcomingRule({
+          id: "last-day",
+          anchorDate: "2027-03-17",
+          amount: 500,
+        }),
+        upcomingRule({
+          id: "after-last-day",
+          anchorDate: "2027-03-18",
+          amount: 999,
+        }),
+      ],
+      transactions: [],
+      today: TODAY,
+      days: 90,
+    });
+
+    expect(result.range.to).toBe("2027-03-17");
+    expect(result.items.some((item) => item.date === "2027-03-17")).toBe(true);
+    expect(result.items.some((item) => item.date === "2027-03-18")).toBe(false);
+    // 13 weekly occurrences (Dec 18 through Mar 12) + 500 on Mar 17.
+    expect(result.summary.income).toBe(13500);
+    expect(result.totalItems).toBe(14);
+  });
+
+  it("matches only same-merchant transactions within five days and exposes unambiguous ids", () => {
+    const rule = upcomingRule({
+      merchantId: "m1",
+      amount: -9500,
+      anchorDate: "2026-11-17",
+    });
+
+    const boundary = buildUpcomingForecast({
+      rules: [rule],
+      transactions: [{ id: "tx-1", merchantId: "m1", date: "2026-12-22" }],
+      today: TODAY,
+      days: 7,
+    });
+    expect(boundary.items[0]).toMatchObject({
+      date: "2026-12-17",
+      status: "recorded",
+      matchedTransactionId: "tx-1",
+    });
+    expect(boundary.summary).toEqual({
+      income: 0,
+      outgoing: 0,
+      net: 0,
+      estimated: false,
+    });
+
+    const outsideTolerance = buildUpcomingForecast({
+      rules: [rule],
+      transactions: [{ id: "tx-2", merchantId: "m1", date: "2026-12-23" }],
+      today: TODAY,
+      days: 7,
+    });
+    expect(outsideTolerance.items[0]).toMatchObject({
+      status: "projected",
+      matchedTransactionId: null,
+    });
+
+    const otherMerchant = buildUpcomingForecast({
+      rules: [rule],
+      transactions: [{ id: "tx-3", merchantId: "m2", date: "2026-12-17" }],
+      today: TODAY,
+      days: 7,
+    });
+    expect(otherMerchant.items[0]).toMatchObject({
+      status: "projected",
+      matchedTransactionId: null,
+    });
+
+    const ambiguous = buildUpcomingForecast({
+      rules: [rule],
+      transactions: [
+        { id: "tx-4", merchantId: "m1", date: "2026-12-16" },
+        { id: "tx-5", merchantId: "m1", date: "2026-12-18" },
+      ],
+      today: TODAY,
+      days: 7,
+    });
+    expect(ambiguous.items[0]).toMatchObject({
+      status: "recorded",
+      matchedTransactionId: null,
+    });
+  });
+
+  it("keeps recorded and overdue items out of unpaid totals without double counting", () => {
+    const result = buildUpcomingForecast({
+      rules: [
+        upcomingRule({
+          id: "projected-income",
+          anchorDate: "2026-11-17",
+          amount: 10000,
+        }),
+        upcomingRule({
+          id: "projected-outgoing",
+          anchorDate: "2026-11-17",
+          amount: -2500,
+        }),
+        upcomingRule({
+          id: "recorded",
+          anchorDate: "2026-11-18",
+          amount: 5000,
+          isAmountEstimated: true,
+          merchantId: "m1",
+        }),
+        upcomingRule({
+          id: "overdue",
+          anchorDate: "2026-11-15",
+          amount: -7000,
+          isAmountEstimated: true,
+          merchantId: "m2",
+        }),
+        upcomingRule({
+          id: "dropped-past",
+          anchorDate: "2026-11-15",
+          amount: -9000,
+          merchantId: null,
+        }),
+      ],
+      transactions: [
+        { id: "tx-recorded", merchantId: "m1", date: "2026-12-18" },
+      ],
+      today: TODAY,
+      days: 7,
+    });
+
+    expect(result.totalItems).toBe(4);
+    expect(result.statusCounts).toEqual({
+      projected: 2,
+      recorded: 1,
+      overdue: 1,
+    });
+    expect(new Set(result.items.map((item) => item.key)).size).toBe(4);
+    expect(result.summary).toEqual({
+      income: 10000,
+      outgoing: 2500,
+      net: 7500,
+      estimated: false,
+    });
+    expect(
+      result.items.find((item) => item.ruleId === "recorded"),
+    ).toMatchObject({
+      status: "recorded",
+      matchedTransactionId: "tx-recorded",
+    });
+    expect(
+      result.items.find((item) => item.ruleId === "overdue"),
+    ).toMatchObject({ status: "overdue", date: "2026-12-15" });
+    expect(result.items.some((item) => item.ruleId === "dropped-past")).toBe(
+      false,
+    );
+  });
+
+  it("computes full-window totals before applying the 100-item cap", () => {
+    const rules = Array.from({ length: 10 }, (_, index) =>
+      upcomingRule({
+        id: `weekly-${index}`,
+        name: `Weekly ${index}`,
+        unit: "weekly",
+        anchorDate: "2026-12-18",
+        amount: 1000,
+      }),
+    );
+
+    const result = buildUpcomingForecast({
+      rules,
+      transactions: [],
+      today: TODAY,
+      days: 90,
+    });
+
+    expect(result.displayLimit).toBe(100);
+    expect(result.items).toHaveLength(100);
+    expect(result.totalItems).toBe(130);
+    expect(result.statusCounts.projected).toBe(130);
+    expect(result.summary).toEqual({
+      income: 130000,
+      outgoing: 0,
+      net: 130000,
+      estimated: false,
+    });
+    expect(result.items[99]).toBeDefined();
+    expect(result.items.some((item) => item.date === "2026-12-18")).toBe(true);
   });
 });

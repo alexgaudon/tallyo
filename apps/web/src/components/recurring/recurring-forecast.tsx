@@ -1,16 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
 import { CalendarClock } from "lucide-react";
+import { useState } from "react";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel } from "@/components/ui/panel";
 import { useSession } from "@/lib/auth-client";
-import { cadenceLabel } from "@/lib/recurring";
+import {
+  cadenceLabel,
+  FORECAST_HORIZON_OPTIONS,
+  type ForecastHorizonDays,
+  groupOccurrencesByDate,
+  occurrenceStatusLabel,
+  occurrenceTypeLabel,
+} from "@/lib/recurring";
 import { cn } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 
-const forecastOptions = () =>
-  orpc.recurring.upcoming.queryOptions({ input: { days: 30 } });
+const DEFAULT_FORECAST_DAYS: ForecastHorizonDays = 30;
 
 function RecurringMetricGrid({
   metrics,
@@ -121,57 +129,77 @@ export function RecurringMonthlyOverview() {
   );
 }
 
-export function RecurringSummary() {
-  const { data, isPending } = useQuery(forecastOptions());
-  const { data: session } = useSession();
+/**
+ * Unpaid forecast for the selected horizon. Date groups keep occurrences
+ * chronological; recorded and overdue rows stay labeled but are excluded from
+ * the period totals, which always cover the full window before the response
+ * cap.
+ */
+export function RecurringOccurrences() {
+  const [days, setDays] = useState<ForecastHorizonDays>(DEFAULT_FORECAST_DAYS);
+  const { data, isPending, isError } = useQuery(
+    orpc.recurring.upcoming.queryOptions({ input: { days } }),
+  );
   const summary = data?.summary;
+  const items = data?.items ?? [];
+  const groups = groupOccurrencesByDate(items);
   const metrics = [
-    { label: "Expected income", amount: summary?.income },
-    { label: "Expected outgoing", amount: summary?.outgoing },
-    { label: "Expected net", amount: summary?.net, net: true },
+    { label: "Period income", amount: summary?.income },
+    { label: "Period outgoing", amount: summary?.outgoing },
+    { label: "Period net", amount: summary?.net, net: true },
   ];
 
   return (
     <Panel
       variant="dashboard"
-      title="Recurring cash flow"
-      className="gap-2 py-3 sm:py-3"
+      title="Upcoming transactions"
+      className="gap-3"
+      description="Unpaid forecast for the selected window. Rules never create transactions."
       actions={
-        <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-          Next 30 days
-        </span>
+        <div
+          role="group"
+          aria-label="Forecast horizon"
+          className="grid grid-cols-2 gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5 sm:inline-flex sm:flex-wrap sm:items-center"
+        >
+          {FORECAST_HORIZON_OPTIONS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              onClick={() => setDays(option)}
+              aria-pressed={days === option}
+              className={cn(
+                "min-h-11 cursor-pointer rounded-md px-3 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-ring sm:min-h-9 sm:min-w-11 sm:px-2.5",
+                days === option
+                  ? "bg-card text-foreground shadow-soft"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {option} days
+            </button>
+          ))}
+        </div>
       }
     >
-      <dl className="grid gap-px overflow-hidden rounded-md bg-border/65 sm:grid-cols-3">
-        {metrics.map(({ label, amount, net }) => (
-          <div
-            key={label}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 bg-card px-1 py-2 sm:block sm:px-3"
-          >
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 text-right sm:mt-1 sm:text-left">
-              {amount === undefined ? (
-                <span aria-label={isPending ? "Loading" : "Unavailable"}>
-                  —
-                </span>
-              ) : (
-                <CurrencyAmount
-                  amount={amount}
-                  showColor={
-                    net && !session?.settings?.isPrivacyMode && amount !== 0
-                  }
-                  className="whitespace-normal wrap-anywhere text-xl font-semibold tabular-nums sm:text-2xl"
-                />
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <RecurringMetricGrid
+        metrics={metrics}
+        estimated={summary?.estimated ?? false}
+      />
       <p className="text-xs text-muted-foreground">
         {summary ? (
           <>
-            Still expected; excludes recorded and overdue items.
-            {summary.estimated && " Includes estimates."}
+            Unpaid expected totals for the next {days} days.
+            {summary.estimated && " Includes estimated amounts (≈)."} Recorded
+            and overdue items are excluded.
+            {data &&
+            (data.statusCounts.recorded > 0 ||
+              data.statusCounts.overdue > 0) ? (
+              <>
+                {" "}
+                {data.statusCounts.recorded} recorded and{" "}
+                {data.statusCounts.overdue} overdue are labeled separately and
+                not in the totals.
+              </>
+            ) : null}
           </>
         ) : isPending ? (
           "Loading forecast…"
@@ -179,21 +207,7 @@ export function RecurringSummary() {
           "Couldn’t load the forecast."
         )}
       </p>
-    </Panel>
-  );
-}
 
-export function RecurringOccurrences() {
-  const { data, isPending, isError } = useQuery(forecastOptions());
-  const items = data?.items ?? [];
-
-  return (
-    <Panel
-      variant="dashboard"
-      title="Upcoming transactions"
-      className="gap-2"
-      description="Forecasts only. Rules never create transactions."
-    >
       {isPending || isError ? (
         <p className="py-6 text-sm text-muted-foreground">
           {isPending
@@ -204,67 +218,102 @@ export function RecurringOccurrences() {
         <EmptyState
           icon={<CalendarClock className="size-8" />}
           title="Nothing scheduled"
-          description="No recurring transactions are due in the next 30 days."
+          description={`No recurring transactions are due in the next ${days} days.`}
           bordered={false}
         />
       ) : (
-        <>
-          <ul className="divide-y divide-border/65">
-            {items.map((item) => (
-              <li
-                key={item.key}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[minmax(0,1fr)_7rem_6rem_minmax(6rem,auto)]"
+        <div className="space-y-4">
+          {groups.map((group) => (
+            <section
+              key={group.date}
+              aria-labelledby={`occurrences-${days}-${group.date}`}
+              className="space-y-1"
+            >
+              <h3
+                id={`occurrences-${days}-${group.date}`}
+                className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase"
               >
-                <div className="col-start-1 min-w-0">
-                  <div className="wrap-anywhere text-sm font-medium text-foreground">
-                    {item.name}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {cadenceLabel(item.unit, item.interval)}
-                  </div>
-                </div>
-                <time
-                  dateTime={item.date}
-                  className="row-start-2 text-xs tabular-nums text-muted-foreground sm:row-auto sm:text-sm"
-                >
-                  {format(parseISO(item.date), "MMM d, yyyy")}
+                <time dateTime={group.date}>
+                  {format(parseISO(group.date), "EEE, MMM d, yyyy")}
                 </time>
-                <span
-                  className={cn(
-                    "col-start-2 row-start-2 justify-self-end rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground sm:col-auto sm:row-auto sm:justify-self-start",
-                    item.status === "overdue" && "bg-warning/10 text-warning",
-                  )}
-                >
-                  {item.status === "overdue"
-                    ? "Overdue"
-                    : item.status === "recorded"
-                      ? "Recorded"
-                      : "Expected"}
-                </span>
-                <div className="col-start-2 row-start-1 flex items-baseline justify-end gap-1 text-foreground sm:col-auto sm:row-auto">
-                  {item.isAmountEstimated && (
-                    <span
-                      className="text-xs text-muted-foreground"
-                      aria-label="Estimated"
-                    >
-                      ≈
+              </h3>
+              <ul className="divide-y divide-border/65">
+                {group.items.map((item) => (
+                  <li
+                    key={item.key}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem_6.5rem] sm:items-center"
+                  >
+                    <div className="col-start-1 row-start-1 min-w-0">
+                      <Link
+                        to="/recurring"
+                        search={{ rule: item.ruleId }}
+                        className="inline-flex min-h-11 max-w-full items-center text-sm font-medium text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0"
+                      >
+                        <span className="wrap-anywhere">{item.name}</span>
+                      </Link>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                        <span>{cadenceLabel(item.unit, item.interval)}</span>
+                        {item.isAmountEstimated ? (
+                          <span aria-label="Estimated amount">≈ Estimated</span>
+                        ) : null}
+                        {item.matchedTransactionId ? (
+                          <Link
+                            to="/transactions"
+                            search={{
+                              transactionId: item.matchedTransactionId,
+                            }}
+                            className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0"
+                          >
+                            Matched transaction
+                          </Link>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="col-start-2 row-start-1 flex items-baseline justify-end gap-1 text-foreground sm:col-start-4">
+                      {item.isAmountEstimated && (
+                        <span
+                          className="text-xs text-muted-foreground"
+                          aria-label="Estimated"
+                        >
+                          ≈
+                        </span>
+                      )}
+                      <CurrencyAmount
+                        amount={item.amount}
+                        className="text-sm font-medium tabular-nums"
+                      />
+                    </div>
+
+                    <span className="col-start-1 row-start-2 justify-self-start rounded-md bg-muted/60 px-1.5 py-0.5 text-xs text-muted-foreground sm:col-start-2 sm:row-start-1">
+                      {occurrenceTypeLabel(item.amount)}
                     </span>
-                  )}
-                  <CurrencyAmount
-                    amount={item.amount}
-                    className="text-sm font-medium tabular-nums"
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
+
+                    <span
+                      className={cn(
+                        "col-start-2 row-start-2 justify-self-end rounded-md px-1.5 py-0.5 text-xs font-medium sm:col-start-3 sm:row-start-1 sm:justify-self-start",
+                        item.status === "overdue"
+                          ? "bg-warning/10 text-warning"
+                          : item.status === "recorded"
+                            ? "bg-muted text-muted-foreground"
+                            : "bg-primary/10 text-primary",
+                      )}
+                    >
+                      {occurrenceStatusLabel(item.status)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
           {data && data.totalItems > items.length && (
             <p className="text-xs text-muted-foreground">
-              Showing the first {items.length} of {data.totalItems} occurrences.
-              Totals include the full forecast.
+              Showing the first {items.length} of {data.totalItems} occurrences
+              (display limit {data.displayLimit}). Period totals include the
+              full {days}-day window before this cap.
             </p>
           )}
-        </>
+        </div>
       )}
     </Panel>
   );

@@ -70,25 +70,27 @@ Rules never create transactions; they only drive forecasts.`,
       title: "Get upcoming recurring occurrences",
       description: `Projected occurrences from the user's recurring rules: the
 dashboard's "what's coming up" list. Covers a 5-day grace window in the past
-through "days" ahead (default 14, max 60).
+through "days" ahead (default 14, max 90).
 
 Each item carries a status:
 - "projected" — a plain forecast item.
-- "recorded" — a real transaction already covers this occurrence (paid early);
-  past occurrences that matched are omitted entirely.
+- "recorded" — a real transaction already covers this occurrence (paid early).
+  matchedTransactionId is set only when exactly one user-owned transaction
+  matches.
 - "overdue" — the due date passed and no matching transaction was found
   ("expected, not seen yet"). Only merchant-linked rules can be overdue.
 
-Amounts are integer cents. This is a forecast: nothing here exists in the
-ledger.`,
+Period totals cover the full requested window before the 100-item response cap
+and exclude recorded and overdue items. Amounts are integer cents. This is a
+forecast: nothing here exists in the ledger.`,
       inputSchema: {
         days: z
           .number()
           .int()
           .min(1)
-          .max(60)
+          .max(90)
           .default(14)
-          .describe("How many days ahead to include."),
+          .describe("How many days ahead to include (1-90)."),
       },
       annotations: readOnly,
     },
