@@ -272,7 +272,7 @@ function RouteComponent() {
           }
         />
 
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.65fr)] xl:items-start">
+        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.65fr)] xl:grid-flow-row-dense xl:items-start">
           <Panel title="Cash flow overview">
             <ChartFrame
               isLoading={isLoading}
@@ -285,8 +285,29 @@ function RouteComponent() {
           </Panel>
 
           <Panel
+            title="Upcoming"
+            description="Recurring occurrences, forecast from your rules"
+            className="xl:col-start-1"
+            actions={
+              <SegmentedControl
+                value={String(upcomingDays)}
+                options={[
+                  { value: "7", label: "7 days" },
+                  { value: "14", label: "14 days" },
+                  { value: "30", label: "30 days" },
+                ]}
+                onChange={(value) =>
+                  setUpcomingDays(Number(value) as 7 | 14 | 30)
+                }
+              />
+            }
+          >
+            <UpcomingPanel days={upcomingDays} />
+          </Panel>
+
+          <Panel
             title="Spending breakdown"
-            className="xl:self-stretch"
+            className="xl:col-start-2 xl:self-stretch"
             actions={
               <>
                 <SegmentedControl
@@ -344,7 +365,7 @@ function RouteComponent() {
             </ChartFrame>
           </Panel>
 
-          <Panel title="Period insights">
+          <Panel title="Period insights" className="xl:col-start-1">
             <ChartFrame
               isLoading={isLoading}
               isEmpty={!stats?.stats.totalTransactions}
@@ -355,27 +376,7 @@ function RouteComponent() {
             </ChartFrame>
           </Panel>
 
-          <Panel
-            title="Upcoming"
-            description="Recurring occurrences, forecast from your rules"
-            actions={
-              <SegmentedControl
-                value={String(upcomingDays)}
-                options={[
-                  { value: "7", label: "7 days" },
-                  { value: "14", label: "14 days" },
-                  { value: "30", label: "30 days" },
-                ]}
-                onChange={(value) =>
-                  setUpcomingDays(Number(value) as 7 | 14 | 30)
-                }
-              />
-            }
-          >
-            <UpcomingPanel days={upcomingDays} />
-          </Panel>
-
-          <Panel title="Income flow">
+          <Panel title="Income flow" className="xl:col-start-2">
             <ChartFrame
               isLoading={isLoading}
               isEmpty={!data?.sankeyData.totalIncome}
