@@ -24,6 +24,7 @@ import {
   type ViewSearch,
   viewQueryOptions,
   viewSearchSchema,
+  viewSummaryQueryOptions,
 } from "@/lib/transaction-view";
 import { cn } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
@@ -57,6 +58,7 @@ function RouteComponent() {
   const [isCreateFormOpen, setIsCreateFormOpen] = useState(false);
 
   const viewKey = viewQueryOptions(search).queryKey;
+  const summaryKey = viewSummaryQueryOptions(search).queryKey;
 
   useEffect(() => {
     if (search.create) {
@@ -86,6 +88,7 @@ function RouteComponent() {
 
   const handleCreateSuccess = () => {
     queryClient.invalidateQueries({ queryKey: viewKey });
+    queryClient.invalidateQueries({ queryKey: summaryKey });
     queryClient.invalidateQueries({
       queryKey: orpc.categories.getUserCategories.queryOptions().queryKey,
     });

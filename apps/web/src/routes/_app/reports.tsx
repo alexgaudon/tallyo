@@ -303,6 +303,7 @@ function RouteComponent() {
           transaction={splitDialog.transaction}
           queryKey={viewKey}
           onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: summaryKey });
             if (splitDialog.fromDrawer) {
               closeRecord({ ignoreBlocker: true });
             }
@@ -318,14 +319,18 @@ function SummaryPanel({ summary }: { summary: ViewSummary | undefined }) {
 
   return (
     <Panel title="Summary">
-      <div
-        className={cn(
-          "grid grid-cols-2 gap-3",
-          hasMonthlyAverage ? "sm:grid-cols-4" : "sm:grid-cols-3",
-        )}
-      >
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         <SummaryStat label="Total transactions">
           {summary?.totalCount ?? 0}
+        </SummaryStat>
+        <SummaryStat label="Income">
+          <CurrencyAmount amount={summary?.incomeAmount ?? 0} animate />
+        </SummaryStat>
+        <SummaryStat label="Expenses">
+          <CurrencyAmount amount={summary?.expenseAmount ?? 0} animate />
+        </SummaryStat>
+        <SummaryStat label="Net">
+          <CurrencyAmount amount={summary?.netAmount ?? 0} showColor animate />
         </SummaryStat>
         <SummaryStat label="Total amount">
           <CurrencyAmount amount={summary?.totalAmount ?? 0} animate />

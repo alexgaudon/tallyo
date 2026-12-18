@@ -8,6 +8,7 @@ import { ReviewCard } from "@/components/transactions/review-card";
 import { SplitTransactionDialog } from "@/components/transactions/split-transaction-dialog";
 import { TransactionDetailDrawer } from "@/components/transactions/transaction-detail-drawer";
 import { TransactionList } from "@/components/transactions/transaction-list";
+import { TransactionSummaryStrip } from "@/components/transactions/transaction-summary";
 import { ViewControls } from "@/components/transactions/view-controls";
 import { type PaginationInfo, Paginator } from "@/components/ui/paginator";
 import { Panel } from "@/components/ui/panel";
@@ -23,6 +24,7 @@ import {
   type ViewScope,
   type ViewSearch,
   viewQueryOptions,
+  viewSummaryQueryOptions,
 } from "@/lib/transaction-view";
 import { cn } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
@@ -39,6 +41,8 @@ export interface LedgerViewProps {
   scope?: ViewScope;
   /** Tighter vertical rhythm and padding, used by lenses. */
   dense?: boolean;
+  /** Show the compact full-filter totals strip. Defaults to on. */
+  showSummary?: boolean;
   className?: string;
 }
 
@@ -54,11 +58,20 @@ export function LedgerView({
   onViewChange,
   scope = "ledger",
   dense = false,
+  showSummary = true,
   className,
 }: LedgerViewProps) {
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery(viewQueryOptions(view, scope));
+  const {
+    data: summary,
+    isLoading: isSummaryLoading,
+    isPlaceholderData: isSummaryPlaceholder,
+  } = useQuery({
+    ...viewSummaryQueryOptions(view, scope),
+    enabled: showSummary,
+  });
   const mutations = useTransactionMutations(view, scope);
 
   const [editMerchant, setEditMerchant] = useState<{
@@ -102,6 +115,7 @@ export function LedgerView({
 
   const reviewing = view.review === "unreviewed";
   const viewKey = viewQueryOptions(view, scope).queryKey;
+  const summaryKey = viewSummaryQueryOptions(view, scope).queryKey;
   const reviewNavigation = useTransactionReviewNavigation({
     view,
     scope,
@@ -114,6 +128,7 @@ export function LedgerView({
 
   const refreshView = () => {
     queryClient.invalidateQueries({ queryKey: viewKey });
+    queryClient.invalidateQueries({ queryKey: summaryKey });
     queryClient.invalidateQueries({
       queryKey: orpc.categories.getUserCategories.queryOptions().queryKey,
     });
@@ -128,6 +143,13 @@ export function LedgerView({
           resultCount={data ? pagination.total : undefined}
         />
       </Panel>
+
+      {showSummary ? (
+        <TransactionSummaryStrip
+          summary={summary}
+          isLoading={isSummaryLoading || isSummaryPlaceholder}
+        />
+      ) : null}
 
       {reviewing && transactions.length > 0 ? (
         <ReviewCard
@@ -255,6 +277,7 @@ export function LedgerView({
         transaction={splitDialog.transaction}
         queryKey={viewKey}
         onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: summaryKey });
           if (splitDialog.fromDrawer) {
             closeRecord({ ignoreBlocker: true });
           }

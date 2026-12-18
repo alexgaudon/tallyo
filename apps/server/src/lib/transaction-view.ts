@@ -115,6 +115,30 @@ const notHiddenFromInsightsSql = () => sql`NOT EXISTS (
 )`;
 
 /**
+ * SQL aggregate selection for a filtered transaction summary. It must be used
+ * with `buildTransactionWhere` so the summary is computed over the whole
+ * filtered set rather than a page.
+ *
+ * Side semantics match `effectiveSideExpression`:
+ * - income is the signed sum of income-side rows (income reversals reduce it);
+ * - expenses is the positive outflow magnitude of expense-side rows, so a
+ *   refund on an expense-side row reduces expenses;
+ * - transfers are neither income nor expenses and are excluded from net, while
+ *   remaining counted in totalCount/totalAmount for existing consumers.
+ */
+export function buildTransactionSummarySelection() {
+  const side = effectiveSideExpression();
+  return {
+    totalCount: sql<number>`count(*)::int`,
+    totalAmount: sql<number>`COALESCE(SUM(${transaction.amount}), 0)::bigint`,
+    incomeAmount: sql<number>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${side} = 'income'), 0)::bigint`,
+    expenseAmount: sql<number>`COALESCE(-(SUM(${transaction.amount}) FILTER (WHERE ${side} = 'expense')), 0)::bigint`,
+    minDate: sql<string | null>`MIN(${transaction.date})::text`,
+    maxDate: sql<string | null>`MAX(${transaction.date})::text`,
+  };
+}
+
+/**
  * Builds the WHERE clause for a transaction view. Uses scalar subqueries for
  * category-derived rules so callers can use either `db.select()` (with joins)
  * or the relational query builder without an implicit join requirement.

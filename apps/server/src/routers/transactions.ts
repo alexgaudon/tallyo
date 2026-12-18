@@ -5,6 +5,7 @@ import { merchant, merchantKeyword, transaction } from "@/db/schema";
 import { enqueueSuggestionJobs } from "@/lib/suggestion-queue";
 import {
   buildTransactionOrderBy,
+  buildTransactionSummarySelection,
   buildTransactionWhere,
   type TransactionViewFilter,
   transactionViewFilterSchema,
@@ -185,6 +186,45 @@ type TransactionSummary = {
   monthlyAverage?: number;
 };
 
+export type TransactionSummaryAggregate = {
+  totalCount: number;
+  totalAmount: number;
+  incomeAmount: number;
+  expenseAmount: number;
+  minDate: string | null;
+  maxDate: string | null;
+};
+
+export type FilteredTransactionSummary = TransactionSummary & {
+  /**
+   * Signed sum of income-side rows. A reversal on the income side reduces it.
+   */
+  incomeAmount: number;
+  /**
+   * Positive outflow magnitude of expense-side rows. Refunds on the expense
+   * side reduce it, so it is net spending rather than gross outflow.
+   */
+  expenseAmount: number;
+  /** incomeAmount - expenseAmount. Transfers are excluded from all three. */
+  netAmount: number;
+};
+
+function shouldCalculateMonthlyAverage(
+  filter: Pick<TransactionViewFilter, "categories" | "merchants">,
+) {
+  return filter.categories?.length === 1 || filter.merchants?.length === 1;
+}
+
+function inclusiveMonthSpan(minDate: string, maxDate: string) {
+  const min = new Date(`${minDate.slice(0, 10)}T00:00:00Z`);
+  const max = new Date(`${maxDate.slice(0, 10)}T00:00:00Z`);
+  return (
+    (max.getUTCFullYear() - min.getUTCFullYear()) * 12 +
+    (max.getUTCMonth() - min.getUTCMonth()) +
+    1
+  );
+}
+
 /**
  * Aggregates a filtered set of transactions. `monthlyAverage` is only defined
  * when exactly one category or exactly one merchant is selected, matching the
@@ -199,10 +239,8 @@ export const computeTransactionSummary = (
   const averageAmount = totalCount > 0 ? totalAmount / totalCount : 0;
 
   let monthlyAverage: number | undefined;
-  const shouldCalculateMonthlyAverage =
-    filter.categories?.length === 1 || filter.merchants?.length === 1;
 
-  if (shouldCalculateMonthlyAverage && rows.length > 0) {
+  if (shouldCalculateMonthlyAverage(filter) && rows.length > 0) {
     const dates = rows.map((row) => new Date(row.date));
     const minDate = new Date(Math.min(...dates.map((d) => d.getTime())));
     const maxDate = new Date(Math.max(...dates.map((d) => d.getTime())));
@@ -216,6 +254,44 @@ export const computeTransactionSummary = (
   }
 
   return { totalCount, totalAmount, averageAmount, monthlyAverage };
+};
+
+/**
+ * Builds the API summary from SQL aggregate output. Existing fields keep their
+ * historical meaning (totalAmount includes every filtered row, transfers
+ * included); income/expense/net add the effective-side breakdown.
+ */
+export const computeTransactionSummaryFromAggregate = (
+  aggregate: TransactionSummaryAggregate,
+  filter: Pick<TransactionViewFilter, "categories" | "merchants">,
+): FilteredTransactionSummary => {
+  const totalCount = aggregate.totalCount;
+  const totalAmount = aggregate.totalAmount;
+  const averageAmount = totalCount > 0 ? totalAmount / totalCount : 0;
+  const incomeAmount = aggregate.incomeAmount;
+  const expenseAmount = aggregate.expenseAmount;
+  const netAmount = incomeAmount - expenseAmount;
+
+  let monthlyAverage: number | undefined;
+  if (
+    shouldCalculateMonthlyAverage(filter) &&
+    totalCount > 0 &&
+    aggregate.minDate &&
+    aggregate.maxDate
+  ) {
+    monthlyAverage =
+      totalAmount / inclusiveMonthSpan(aggregate.minDate, aggregate.maxDate);
+  }
+
+  return {
+    totalCount,
+    totalAmount,
+    averageAmount,
+    monthlyAverage,
+    incomeAmount,
+    expenseAmount,
+    netAmount,
+  };
 };
 
 export const transactionsRouter = {
@@ -335,15 +411,23 @@ export const transactionsRouter = {
           const userId = context.session.user.id;
           const where = buildTransactionWhere(userId, input);
 
-          const summaryRows = await db
-            .select({
-              amount: transaction.amount,
-              date: transaction.date,
-            })
+          // Aggregate in SQL over the full filtered set; never page rows into JS.
+          const [row] = await db
+            .select(buildTransactionSummarySelection())
             .from(transaction)
             .where(where);
 
-          return computeTransactionSummary(summaryRows, input);
+          return computeTransactionSummaryFromAggregate(
+            {
+              totalCount: Number(row?.totalCount ?? 0),
+              totalAmount: Number(row?.totalAmount ?? 0),
+              incomeAmount: Number(row?.incomeAmount ?? 0),
+              expenseAmount: Number(row?.expenseAmount ?? 0),
+              minDate: row?.minDate ?? null,
+              maxDate: row?.maxDate ?? null,
+            },
+            input,
+          );
         },
         "Error fetching transaction view summary",
         context.session?.user?.id,

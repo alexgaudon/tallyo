@@ -3,6 +3,7 @@ import {
   type ViewScope,
   type ViewSearch,
   viewQueryOptions,
+  viewSummaryQueryOptions,
 } from "@/lib/transaction-view";
 import { orpc } from "@/utils/orpc";
 import type {
@@ -45,6 +46,7 @@ export function useTransactionMutations(
 ) {
   const queryClient = useQueryClient();
   const view = viewQueryOptions(search, scope);
+  const summaryQueryKey = viewSummaryQueryOptions(search, scope).queryKey;
 
   const categoriesQueryKey =
     orpc.categories.getUserCategories.queryOptions().queryKey;
@@ -83,7 +85,10 @@ export function useTransactionMutations(
       }
     },
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: view.queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: view.queryKey }),
+        queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
+      ]);
     },
   });
 
@@ -208,6 +213,7 @@ export function useTransactionMutations(
       onSettled: async () => {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: view.queryKey }),
+          queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
           // Review state gates every dashboard insight, so a toggle must refresh
           // the canvas too. The dashboard query can stay mounted behind the
           // review lens, where only re-running it reflects the new aggregation.
