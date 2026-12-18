@@ -1,208 +1,139 @@
-import {
-  CalendarDays,
-  List,
-  Minus,
-  PiggyBankIcon,
-  Plus,
-  Receipt,
-  TrendingDownIcon,
-  TrendingUpIcon,
-} from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import type { DashboardStats } from "../../../../server/src/routers";
+import { ArrowUpRight } from "lucide-react";
+import { ComparisonBadge } from "@/components/dashboard/comparison-badge";
+import { CurrencyAmount } from "@/components/ui/currency-amount";
 import { useSession } from "@/lib/auth-client";
-import { formatValueWithPrivacy } from "@/lib/utils";
+import {
+  type ComparisonBasis,
+  computeKpiComparison,
+  percentChange,
+  savingsRateOf,
+} from "@/lib/period-comparison";
+import { cn, formatValueWithPrivacy } from "@/lib/utils";
+import type {
+  DashboardPeriodComparison,
+  DashboardStats,
+} from "../../../../server/src/routers";
 
-import { CurrencyAmount } from "../ui/currency-amount";
+type MetricSide = "income" | "expense" | "all";
+const valueClass =
+  "block whitespace-normal [overflow-wrap:anywhere] text-xl font-semibold leading-tight tracking-tight tabular-nums sm:text-[1.75rem] 2xl:text-[2rem]";
 
 export function Stats({
   data,
-  embedded = false,
+  previous,
+  basis,
+  onMetricSelect,
+  selectable,
 }: {
   data: DashboardStats | undefined;
-  embedded?: boolean;
+  previous: DashboardPeriodComparison["totals"];
+  basis: ComparisonBasis;
+  onMetricSelect: (side: MetricSide, title: string) => void;
+  selectable: Record<MetricSide, boolean>;
 }) {
   const { data: session } = useSession();
   const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
+  if (!data) return null;
 
-  if (!data) {
-    return (
-      <EmptyState
-        icon={<TrendingUpIcon className="h-10 w-10 text-muted-foreground" />}
-        title="No Data Available"
-        description="Your dashboard statistics will appear here once you start adding transactions."
-        bordered={false}
-      />
-    );
-  }
+  const income = Math.abs(data.stats.totalIncome);
+  const expenses = Math.abs(data.stats.totalExpenses);
+  const net = income - expenses;
+  const savingsRate = savingsRateOf(income, expenses);
+  const expected = computeKpiComparison(data.stats, previous, basis)?.expected;
+  const title =
+    basis === "previous" && previous ? "vs previous period" : "vs your average";
 
-  const income = Number(data.stats.totalIncome) || 0;
-  const expenses = Number(data.stats.totalExpenses) || 0;
-  const netIncome = income + expenses; // expenses are negative
-  const savingsRate = (() => {
-    const absIncome = Math.abs(income);
-    const absExpenses = Math.abs(expenses);
-    if (absIncome === 0) return 0;
-    const rate = (absIncome - absExpenses) / absIncome;
-    return Math.max(0, Math.round(rate * 100));
-  })();
-
-  const body = (
-    <div className="space-y-4">
-      <div>
-        <p className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-          Income
-        </p>
-        <div className="mt-2 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingUpIcon className="h-4 w-4 text-income" />
-              <span className="text-sm text-muted-foreground">
-                Total Income Earned
-              </span>
-            </div>
-            <CurrencyAmount
-              animate
-              amount={income}
-              className="text-base font-semibold text-income tabular-nums"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-border/60 pt-3">
-        <p className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
-          Expenses
-        </p>
-        <div className="mt-2 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingDownIcon className="h-4 w-4 text-expense" />
-              <span className="text-sm text-muted-foreground">
-                Total Expenses
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Minus className="h-3 w-3 text-muted-foreground" />
-              <CurrencyAmount
-                animate
-                amount={Math.abs(expenses)}
-                className="text-base font-semibold text-expense tabular-nums"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-border/60 pt-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {netIncome >= 0 ? (
-              <Plus className="h-4 w-4 text-income" />
-            ) : (
-              <Minus className="h-4 w-4 text-expense" />
-            )}
-            <span className="text-sm font-medium text-foreground">
-              Net Income
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={netIncome}
-            showColor
-            className="text-lg font-bold tabular-nums"
-          />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <PiggyBankIcon className="h-4 w-4 text-savings" />
-            <span className="text-sm text-muted-foreground">
-              Current Savings Rate
-            </span>
-          </div>
-          <span
-            className={`text-base font-semibold tabular-nums ${savingsRate >= 20 ? "text-savings" : savingsRate >= 10 ? "text-warning" : "text-muted-foreground"}`}
-          >
-            {formatValueWithPrivacy(`${savingsRate}%`, isPrivacyMode)}
-          </span>
-        </div>
-      </div>
-
-      <div className="border-t border-border/60 pt-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">
-              Avg Daily Spend
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={Number(data.stats.avgDailyExpense) || 0}
-            className="text-base font-semibold tabular-nums"
-          />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Receipt className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">
-              Avg Expense / Transaction
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={Number(data.stats.avgExpensePerTransaction) || 0}
-            className="text-base font-semibold tabular-nums"
-          />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <List className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm text-muted-foreground">Transactions</span>
-          </div>
-          <span className="text-base font-semibold tabular-nums">
-            {Number(data.stats.totalTransactions) || 0}
-          </span>
-        </div>
-      </div>
-
-      <div className="border-t border-border/60 pt-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <TrendingUpIcon className="h-4 w-4 text-income" />
-            <span className="text-sm text-muted-foreground">
-              Avg Income / Month
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={Number(data.stats.avgIncomeAmountPerMonth) || 0}
-            className="text-base font-semibold tabular-nums text-income"
-          />
-        </div>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <TrendingDownIcon className="h-4 w-4 text-expense" />
-            <span className="text-sm text-muted-foreground">
-              Avg Expenses / Month
-            </span>
-          </div>
-          <CurrencyAmount
-            animate
-            amount={Math.abs(Number(data.stats.avgExpenseAmountPerMonth)) || 0}
-            className="text-base font-semibold tabular-nums text-expense"
-          />
-        </div>
-      </div>
-    </div>
-  );
-
-  if (embedded) {
-    return body;
-  }
+  const metrics = [
+    {
+      label: "Income",
+      value: income,
+      side: "income",
+      baseline: expected?.income,
+    },
+    {
+      label: "Expenses",
+      value: -expenses,
+      side: "expense",
+      baseline: expected?.expenses,
+    },
+    {
+      label: "Net cash flow",
+      value: net,
+      side: "all",
+      baseline: expected?.net,
+    },
+    {
+      label: "Savings rate",
+      value: savingsRate,
+      side: null,
+      baseline: expected?.savingsRate,
+    },
+  ] as const;
 
   return (
-    <Card className="border-border bg-card p-4 sm:p-5 shadow-soft">{body}</Card>
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-border/65 md:grid-cols-4">
+      {metrics.map(({ label, value, side, baseline }) => {
+        const clickable = side !== null && selectable[side];
+        const change =
+          baseline === undefined
+            ? null
+            : side === null
+              ? value - baseline
+              : percentChange(side === "expense" ? expenses : value, baseline);
+        const className =
+          "flex min-w-0 flex-col gap-1 bg-card px-2 py-2 text-left text-foreground sm:px-4";
+        const content = (
+          <>
+            <span className="flex w-full items-center justify-between gap-1 text-xs font-medium text-muted-foreground sm:text-sm">
+              {label}
+              {clickable && (
+                <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
+              )}
+            </span>
+            {side === null ? (
+              <span className={cn(valueClass, "font-mono")}>
+                {formatValueWithPrivacy(`${value}%`, isPrivacyMode)}
+              </span>
+            ) : (
+              <CurrencyAmount
+                amount={value}
+                className={cn(
+                  valueClass,
+                  !isPrivacyMode &&
+                    side === "all" &&
+                    (net > 0 ? "text-income" : net < 0 ? "text-expense" : ""),
+                )}
+              />
+            )}
+            {change !== null && (
+              <ComparisonBadge
+                change={change}
+                title={title}
+                unit={side === null ? " pp" : "%"}
+                invertColor={side === "expense"}
+                isPrivacyMode={isPrivacyMode}
+              />
+            )}
+          </>
+        );
+        return clickable ? (
+          <button
+            key={label}
+            type="button"
+            onClick={() => onMetricSelect(side, label)}
+            className={cn(
+              className,
+              "cursor-pointer hover:bg-muted/50 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            )}
+          >
+            {content}
+          </button>
+        ) : (
+          <div key={label} className={className}>
+            {content}
+          </div>
+        );
+      })}
+    </div>
   );
 }

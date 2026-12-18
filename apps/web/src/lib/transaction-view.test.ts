@@ -1,12 +1,19 @@
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+} from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@/utils/orpc", () => ({ orpc: {} }));
 
 import {
   clearedViewSearch,
+  countAdvancedViewFilters,
   DEFAULT_VIEW_SEARCH,
+  getViewFilterChips,
   hasActiveViewFilters,
   type ViewSearch,
+  updateViewSearch,
   viewSearchSchema,
   viewToFilter,
   viewToInput,
@@ -66,6 +73,35 @@ describe("viewSearchSchema", () => {
     expect(viewSearchSchema.safeParse({ side: "bogus" }).success).toBe(false);
     expect(viewSearchSchema.safeParse({ sort: "bogus" }).success).toBe(false);
   });
+
+  it("round-trips every old filter URL parameter", () => {
+    const oldSearch =
+      "?from=2024-01-01&to=2024-01-31&categories=%5B%22cat_1%22%2C%22cat_2%22%5D" +
+      "&merchants=%5B%22mer_1%22%5D&q=coffee&review=unreviewed&noMerchant=true" +
+      "&side=income&min=5.25&max=50&sort=amount&page=3&pageSize=25";
+
+    const parsed = viewSearchSchema.parse(defaultParseSearch(oldSearch));
+    expect(parsed).toEqual({
+      from: "2024-01-01",
+      to: "2024-01-31",
+      categories: ["cat_1", "cat_2"],
+      merchants: ["mer_1"],
+      q: "coffee",
+      review: "unreviewed",
+      noMerchant: true,
+      side: "income",
+      min: 5.25,
+      max: 50,
+      sort: "amount",
+      page: 3,
+      pageSize: 25,
+    });
+
+    const serialized = defaultStringifySearch(parsed);
+    expect(viewSearchSchema.parse(defaultParseSearch(serialized))).toEqual(
+      parsed,
+    );
+  });
 });
 
 describe("viewToFilter", () => {
@@ -108,6 +144,19 @@ describe("viewToFilter", () => {
   it("maps q to text and treats an empty q as undefined", () => {
     expect(viewToFilter(makeSearch({ q: "coffee" })).text).toBe("coffee");
     expect(viewToFilter(makeSearch({ q: "" })).text).toBeUndefined();
+  });
+
+  it("maps a selected transaction separately from free-text search", () => {
+    const transactionId = "6e0a6eb4-9274-4f4e-8037-339e5b61017a";
+    const filter = viewToFilter(makeSearch({ transactionId, q: "coffee" }));
+
+    expect(filter.transactionId).toBe(transactionId);
+    expect(filter.text).toBe("coffee");
+    expect(
+      getViewFilterChips(makeSearch({ transactionId })).map(
+        (chip) => chip.label,
+      ),
+    ).toEqual(["Selected transaction"]);
   });
 
   it("passes review and side through", () => {
@@ -174,6 +223,7 @@ describe("viewToInput", () => {
       range: undefined,
       categories: undefined,
       merchants: undefined,
+      transactionId: undefined,
       text: "coffee",
       reviewState: "all",
       withoutMerchant: undefined,
@@ -196,6 +246,7 @@ describe("hasActiveViewFilters", () => {
     ["to", { to: "2024-12-31" }],
     ["categories", { categories: ["cat_1"] }],
     ["merchants", { merchants: ["mer_1"] }],
+    ["transactionId", { transactionId: "tx_1" }],
     ["q", { q: "coffee" }],
     ["noMerchant", { noMerchant: true }],
     ["side", { side: "expense" }],
@@ -221,6 +272,152 @@ describe("hasActiveViewFilters", () => {
   });
 });
 
+describe("countAdvancedViewFilters", () => {
+  it("counts only the filters behind the advanced popover or sheet", () => {
+    expect(
+      countAdvancedViewFilters(
+        makeSearch({
+          from: "2024-01-01",
+          to: "2024-01-31",
+          q: "coffee",
+          review: "unreviewed",
+        }),
+      ),
+    ).toBe(0);
+
+    expect(
+      countAdvancedViewFilters(
+        makeSearch({
+          categories: ["cat_1", "cat_2"],
+          merchants: ["mer_1"],
+          side: "income",
+          noMerchant: true,
+          min: 5,
+          max: 50,
+        }),
+      ),
+    ).toBe(7);
+  });
+});
+
+describe("updateViewSearch", () => {
+  const cases: Array<[string, Partial<ViewSearch>]> = [
+    ["search", { q: "coffee" }],
+    ["start date", { from: "2024-01-01" }],
+    ["end date", { to: "2024-01-31" }],
+    ["review", { review: "unreviewed" }],
+    ["categories", { categories: ["cat_1"] }],
+    ["merchants", { merchants: ["mer_1"] }],
+    ["side", { side: "expense" }],
+    ["minimum amount", { min: 5 }],
+    ["maximum amount", { max: 50 }],
+    ["missing merchant", { noMerchant: true }],
+    ["sort", { sort: "amount" }],
+  ];
+
+  it.each(cases)("resets pagination when changing %s", (_label, updates) => {
+    const current = makeSearch({
+      from: "2024-01-01",
+      to: "2024-01-31",
+      categories: ["cat_1"],
+      merchants: ["mer_1"],
+      q: "coffee",
+      review: "unreviewed",
+      noMerchant: true,
+      side: "income",
+      min: 5,
+      max: 50,
+      sort: "date",
+      page: 4,
+      pageSize: 25,
+    });
+
+    const next = updateViewSearch(current, updates);
+
+    expect(next.page).toBe(1);
+    expect(next.pageSize).toBe(25);
+    expect(next).toMatchObject(updates);
+    for (const key of Object.keys(current) as Array<keyof ViewSearch>) {
+      if (key === "page" || key in updates) continue;
+      expect(next[key]).toEqual(current[key]);
+    }
+  });
+});
+
+describe("getViewFilterChips", () => {
+  const fullSearch = makeSearch({
+    from: "2024-01-01",
+    to: "2024-01-31",
+    categories: ["cat_1", "cat_2"],
+    merchants: ["mer_1"],
+    q: "coffee",
+    review: "unreviewed",
+    noMerchant: true,
+    side: "income",
+    min: 5,
+    max: 50,
+  });
+
+  it("describes every active filter, resolving entity names when known", () => {
+    const chips = getViewFilterChips(fullSearch, {
+      categories: { cat_1: "Food", cat_2: "Travel" },
+      merchants: { mer_1: "Blue Bottle" },
+    });
+
+    expect(chips.map((chip) => chip.label)).toEqual([
+      "Search: coffee",
+      "From 2024-01-01",
+      "To 2024-01-31",
+      "To review",
+      "Category: Food",
+      "Category: Travel",
+      "Merchant: Blue Bottle",
+      "Side: Income",
+      "Min: $5",
+      "Max: $50",
+      "No merchant",
+    ]);
+
+    for (const chip of chips) {
+      expect(
+        hasActiveViewFilters(updateViewSearch(fullSearch, chip.clear)),
+      ).toBe(true);
+      expect(updateViewSearch(fullSearch, chip.clear).page).toBe(1);
+      expect(chip.key).toBeTruthy();
+    }
+  });
+
+  it("falls back to ids and removes one multi-value entry at a time", () => {
+    const chips = getViewFilterChips(fullSearch);
+    const categoryChips = chips.filter((chip) =>
+      chip.key.startsWith("category:"),
+    );
+    expect(categoryChips.map((chip) => chip.label)).toEqual([
+      "Category: cat_1",
+      "Category: cat_2",
+    ]);
+
+    const afterFirst = updateViewSearch(fullSearch, categoryChips[0]!.clear);
+    expect(afterFirst.categories).toEqual(["cat_2"]);
+
+    const afterLast = updateViewSearch(fullSearch, categoryChips[1]!.clear);
+    expect(afterLast.categories).toEqual(["cat_1"]);
+  });
+
+  it("clears the last multi-value filter back to undefined", () => {
+    const oneMerchant = makeSearch({ merchants: ["mer_1"] });
+    const [chip] = getViewFilterChips(oneMerchant);
+
+    expect(
+      updateViewSearch(oneMerchant, chip!.clear).merchants,
+    ).toBeUndefined();
+  });
+
+  it("returns no chips for the default view", () => {
+    expect(getViewFilterChips(DEFAULT_VIEW_SEARCH)).toEqual([]);
+  });
+});
+
 describe("clearedViewSearch", () => {
   it("clears every filter while preserving sort and pageSize", () => {
     const cleared = clearedViewSearch(
@@ -229,6 +426,7 @@ describe("clearedViewSearch", () => {
         to: "2024-12-31",
         categories: ["cat_1"],
         merchants: ["mer_1"],
+        transactionId: "tx_1",
         q: "coffee",
         noMerchant: true,
         side: "income",

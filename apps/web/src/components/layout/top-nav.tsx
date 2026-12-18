@@ -59,15 +59,11 @@ export function TopNav({ onMenuClick }: TopNavProps) {
           >
             <Menu className="h-5 w-5" />
           </Button>
-          <Link to="/" className="flex items-center gap-2">
-            <img
-              src="/favicon.ico"
-              alt="Tallyo"
-              className="h-8 w-8 rounded-lg"
-            />
-            <span className="font-semibold text-lg tracking-tight text-foreground">
-              Tallyo
-            </span>
+          <Link
+            to="/"
+            className="text-lg font-semibold tracking-tight text-foreground"
+          >
+            tallyo<span className="text-accent">.</span>
           </Link>
         </div>
 

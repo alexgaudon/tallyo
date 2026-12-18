@@ -27,13 +27,10 @@ export function MobileNavDrawer({
           <Link
             to="/"
             onClick={close}
-            className="flex items-center gap-2.5"
+            className="text-lg font-semibold tracking-tight text-foreground"
             aria-label="Tallyo home"
           >
-            <img src="/favicon.ico" alt="" className="h-8 w-8 rounded-lg" />
-            <span className="text-lg font-semibold tracking-tight text-foreground">
-              Tallyo
-            </span>
+            tallyo<span className="text-accent">.</span>
           </Link>
         </div>
 

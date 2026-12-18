@@ -8,12 +8,12 @@ import type { PieDatum } from "@tanstack/charts/polar";
 import { Chart } from "@tanstack/charts/react";
 import { tooltip } from "@tanstack/charts/tooltip";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
 import { useSession } from "@/lib/auth-client";
 import { getColorFromCategoryId } from "@/lib/chart-colors";
+import { groupExpenseFlows } from "@/lib/income-flow";
 import { formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import type {
   DashboardCategoryData,
@@ -27,23 +27,10 @@ interface ChartItem {
   label: string;
   color: string;
   count: number;
-  categoryId: string;
+  categoryIds: string[];
 }
 
-/** Pie diameter used when the card is not stretched by the dashboard grid. */
-const DEFAULT_CHART_SIZE = 220;
-/** Cap so the slice geometry stays readable next to the legend columns. */
-const MAX_CHART_SIZE = 300;
-/**
- * Share of the card width the pie may claim before the legend columns get too
- * narrow to read. The pie never shrinks below its default size.
- */
-const MAX_CHART_WIDTH_RATIO = 0.32;
-/**
- * ResizeObserver can report sub-pixel changes on every frame, so ignore small
- * deltas. Without the threshold the pie would creep upward indefinitely.
- */
-const SIZE_CHANGE_THRESHOLD = 4;
+const CHART_SIZE = 192;
 
 export function CategoryPieChart({
   data,
@@ -60,7 +47,7 @@ export function CategoryPieChart({
   to?: string;
   embedded?: boolean;
   /** When provided, drill-down opens a lens instead of navigating away. */
-  onCategorySelect?: (categoryId: string, label: string) => void;
+  onCategorySelect?: (categoryIds: string[], label: string) => void;
   /**
    * Alternative legend percent denominator, e.g. period income for a
    * "% of income" reading. When omitted, percentages stay relative to the
@@ -74,12 +61,7 @@ export function CategoryPieChart({
   };
 }) {
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
-  const [hasLegendOverflow, setHasLegendOverflow] = useState(false);
-  const [isScrolledToBottom, setIsScrolledToBottom] = useState(false);
-  const [chartSize, setChartSize] = useState(DEFAULT_CHART_SIZE);
-  const [legendMaxHeight, setLegendMaxHeight] = useState(DEFAULT_CHART_SIZE);
-  const [contentNode, setContentNode] = useState<HTMLDivElement | null>(null);
-  const legendRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const chartHostRef = useRef<HTMLElement | null>(null);
   const chartInteractionRef = useRef<ChartInteractionController<
     PieDatum<ChartItem>,
@@ -118,94 +100,53 @@ export function CategoryPieChart({
         label: formatCategoryText(item.category),
         color: getColorFromCategoryId(item.category.id),
         count: item.count,
-        categoryId: item.category.id,
+        categoryIds: [item.category.id],
       }));
   }, [data]);
+
+  const groups = useMemo(() => {
+    const leaves = new Map(chartData.map((item) => [item.id, item]));
+    return groupExpenseFlows(
+      data
+        .filter((item) => !item.category.hideFromInsights)
+        .map((item) => ({
+          amount: Math.abs(Number(item.amount)),
+          category: item.category,
+        })),
+    ).map((group) => ({
+      id: `group:${group.id}`,
+      label: group.label,
+      value: group.amount,
+      color: getColorFromCategoryId(group.id),
+      categoryIds: group.categories.map(({ id }) => id),
+      count: group.categories.reduce(
+        (total, { id }) => total + (leaves.get(id)?.count ?? 0),
+        0,
+      ),
+    }));
+  }, [data, chartData]);
+
+  const overview = useMemo(() => {
+    if (groups.length <= 6) return groups;
+    const other = groups.slice(5);
+    return [
+      ...groups.slice(0, 5),
+      {
+        id: "other",
+        label: "Other",
+        value: other.reduce((total, group) => total + group.value, 0),
+        categoryIds: other.flatMap((group) => group.categoryIds),
+        count: other.reduce((total, group) => total + group.count, 0),
+        color: "var(--muted-foreground)",
+      },
+    ];
+  }, [groups]);
 
   // Calculate total
   const totalAmount = useMemo(
     () => chartData.reduce((sum, item) => sum + item.value, 0),
     [chartData],
   );
-
-  const updateLegendOverflowState = useCallback(() => {
-    if (legendRef.current) {
-      const { scrollTop, scrollHeight, clientHeight } = legendRef.current;
-      const hasOverflow = scrollHeight > clientHeight + 2;
-      const isAtBottom = scrollTop + clientHeight >= scrollHeight - 2;
-      setHasLegendOverflow(hasOverflow);
-      setIsScrolledToBottom(!hasOverflow || isAtBottom);
-    }
-  }, []);
-
-  // Handle scroll to detect when at bottom
-  const handleScroll = useCallback(() => {
-    updateLegendOverflowState();
-  }, [updateLegendOverflowState]);
-
-  useEffect(() => {
-    updateLegendOverflowState();
-
-    const node = legendRef.current;
-    if (!node) return;
-
-    const resizeObserver = new ResizeObserver(() => {
-      updateLegendOverflowState();
-    });
-    resizeObserver.observe(node);
-
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, [updateLegendOverflowState]);
-
-  // The dashboard stretches this card to match the cash flow panel, so let the
-  // pie grow into the extra height instead of leaving dead space below it. The
-  // stacked (mobile) layout sizes itself from content and keeps the default.
-  useEffect(() => {
-    const node = contentNode;
-    if (!node) return;
-
-    const updateSize = () => {
-      const isSideBySide = getComputedStyle(node).flexDirection === "row";
-      const available = node.clientHeight;
-      const nextLegendMax =
-        isSideBySide && available > 0 ? available : DEFAULT_CHART_SIZE;
-      setLegendMaxHeight((current) =>
-        Math.abs(current - nextLegendMax) > SIZE_CHANGE_THRESHOLD
-          ? nextLegendMax
-          : current,
-      );
-
-      const nextChart =
-        isSideBySide && available > 0
-          ? Math.floor(
-              Math.min(
-                Math.max(available, DEFAULT_CHART_SIZE),
-                MAX_CHART_SIZE,
-                // Keep the legend columns wide enough to read category names.
-                Math.max(
-                  DEFAULT_CHART_SIZE,
-                  node.clientWidth * MAX_CHART_WIDTH_RATIO,
-                ),
-              ),
-            )
-          : DEFAULT_CHART_SIZE;
-      setChartSize((current) =>
-        Math.abs(current - nextChart) > SIZE_CHANGE_THRESHOLD
-          ? nextChart
-          : current,
-      );
-    };
-
-    updateSize();
-    const resizeObserver = new ResizeObserver(updateSize);
-    resizeObserver.observe(node);
-
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, [contentNode]);
 
   const handleChartRender = useCallback(
     (context: ChartRenderContext<PieDatum<ChartItem>, number, number>) => {
@@ -248,26 +189,23 @@ export function CategoryPieChart({
   }, []);
 
   const handleCategoryClick = useCallback(
-    (categoryId: string) => {
+    (item: ChartItem) => {
       if (onCategorySelect) {
-        const label =
-          chartData.find((item) => item.categoryId === categoryId)?.label ??
-          "Transactions";
-        onCategorySelect(categoryId, label);
+        onCategorySelect(item.categoryIds, item.label);
         return;
       }
-      navigate({
+      void navigate({
         to: "/transactions",
-        search: { categories: [categoryId], from, to },
+        search: { categories: item.categoryIds, from, to },
       });
     },
-    [navigate, onCategorySelect, chartData, from, to],
+    [navigate, onCategorySelect, from, to],
   );
 
   // Allocate the chart data into angular slices
   const pieData = useMemo(
-    () => pie(chartData, { value: (item) => item.value }),
-    [chartData],
+    () => pie(overview, { value: (item) => item.value }),
+    [overview],
   );
 
   // Rebuild the definition whenever the active slice changes so the fill
@@ -285,16 +223,13 @@ export function CategoryPieChart({
             scales: { angle: null, radius: null },
             marks: [
               radialArc(pieData, {
-                key: (datum) => datum.categoryId,
-                innerRadius: ({ radius }) => radius * 0.55,
+                key: (datum) => datum.id,
+                innerRadius: ({ radius }) => radius * 0.66,
                 cornerRadius: 2,
                 stroke: "var(--card)",
                 strokeWidth: 2,
                 fill: (datum) => {
-                  if (
-                    activeItemId !== null &&
-                    activeItemId !== datum.categoryId
-                  ) {
+                  if (activeItemId !== null && activeItemId !== datum.id) {
                     return `color-mix(in srgb, ${datum.color} 22%, transparent)`;
                   }
                   return datum.color;
@@ -330,7 +265,7 @@ export function CategoryPieChart({
   // Keep the legend in sync with the hovered slice
   const handleFocusChange = useCallback(
     (point: { datum: ChartItem } | null) => {
-      setActiveItemId(point?.datum.categoryId ?? null);
+      setActiveItemId(point?.datum.id ?? null);
     },
     [],
   );
@@ -338,12 +273,11 @@ export function CategoryPieChart({
   // Handle item click from pie chart
   const handleItemClick = useCallback(
     (point: { datum: ChartItem } | null) => {
-      const categoryId = point?.datum.categoryId;
-      if (categoryId) {
+      if (point) {
         // The click drills into transactions, so drop the pinned tooltip and
         // selection instead of leaving every other slice dimmed behind the lens.
         chartInteractionRef.current?.setControlledFocus(null);
-        handleCategoryClick(categoryId);
+        handleCategoryClick(point.datum);
       }
     },
     [handleCategoryClick],
@@ -363,132 +297,138 @@ export function CategoryPieChart({
     );
   }
 
-  const content = (
-    <div
-      ref={setContentNode}
-      className="flex h-full flex-col sm:flex-row sm:items-center gap-4"
-    >
-      {/* Chart Section */}
-      <div className="flex-shrink-0 flex items-center justify-center">
-        <div
-          className="relative"
-          style={{ width: chartSize, height: chartSize }}
-        >
-          <Chart
-            definition={definition}
-            width={chartSize}
-            height={chartSize}
-            ariaLabel="Category spending breakdown"
-            onRender={handleChartRender}
-            onFocusChange={handleFocusChange}
-            onSelect={handleItemClick}
+  const renderRow = (item: ChartItem, highlight: boolean) => {
+    const denominator = percentBasis?.total ?? totalAmount;
+    const prior = item.categoryIds.flatMap((id) => {
+      const value = previousMap.get(id);
+      return value === undefined ? [] : [Math.abs(value)];
+    });
+    const delta = prior.length
+      ? item.value - prior.reduce((a, b) => a + b, 0)
+      : 0;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        className={`grid min-h-9 w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_minmax(3.3rem,auto)] items-center gap-2 rounded px-1.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring ${activeItemId === item.id ? "bg-muted" : ""}`}
+        onClick={() => handleCategoryClick(item)}
+        onMouseEnter={highlight ? () => setActiveItemId(item.id) : undefined}
+        onMouseLeave={highlight ? () => setActiveItemId(null) : undefined}
+        onFocus={highlight ? () => setActiveItemId(item.id) : undefined}
+        onBlur={highlight ? () => setActiveItemId(null) : undefined}
+        title={`${item.label}: ${item.count} transactions`}
+      >
+        <span className="flex min-w-0 items-center gap-1.5 py-1 text-xs font-medium text-foreground sm:text-sm">
+          <span
+            aria-hidden
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: item.color }}
           />
+          <span className="wrap-anywhere">{item.label}</span>
+          {!!delta && !isPrivacyMode && (
+            <span
+              className="shrink-0 text-xs text-muted-foreground"
+              title={`${delta > 0 ? "Up" : "Down"} ${formatCurrency(Math.abs(delta))} vs previous period`}
+            >
+              <span aria-hidden>{delta > 0 ? "↗" : "↘"}</span>
+              <span className="sr-only">
+                {delta > 0 ? " Increases" : " Decreases"} vs previous period
+              </span>
+            </span>
+          )}
+        </span>
+        <CurrencyAmount
+          amount={item.value}
+          className="justify-end text-xs font-medium text-foreground"
+        />
+        <span className="text-right text-xs tabular-nums text-muted-foreground">
+          {denominator > 0
+            ? formatValueWithPrivacy(
+                `${((item.value / denominator) * 100).toFixed(1)}%`,
+                isPrivacyMode,
+              )
+            : "—"}
+        </span>
+      </button>
+    );
+  };
 
-          {/* Center Text */}
+  const content = (
+    <div className="@container">
+      <div className="grid items-center gap-4 @min-[31rem]:grid-cols-[auto_minmax(0,1fr)]">
+        {/* Chart Section */}
+        <div className="flex-shrink-0 flex items-center justify-center">
           <div
-            className="absolute pointer-events-none"
-            style={{
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-            }}
+            className="relative"
+            style={{ width: CHART_SIZE, height: CHART_SIZE }}
           >
-            <div className="text-center">
-              <div className="text-base font-semibold leading-tight whitespace-nowrap">
-                <CurrencyAmount animate amount={totalAmount} />
-              </div>
-              <div className="mt-1 text-xs text-muted-foreground font-medium tracking-wide uppercase whitespace-nowrap">
-                Total
+            <Chart
+              definition={definition}
+              width={CHART_SIZE}
+              height={CHART_SIZE}
+              ariaLabel="Category breakdown"
+              onRender={handleChartRender}
+              onFocusChange={handleFocusChange}
+              onSelect={handleItemClick}
+            />
+
+            {/* Center Text */}
+            <div
+              className="absolute pointer-events-none"
+              style={{
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+              }}
+            >
+              <div className="text-center">
+                <div className="text-xl font-semibold leading-tight">
+                  <CurrencyAmount
+                    amount={totalAmount}
+                    className="block max-w-28 whitespace-normal wrap-anywhere text-foreground"
+                  />
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground font-medium">
+                  Total
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Custom Legend - Scrollable if many items */}
-      <div className="flex-1 min-h-0 relative">
-        <div
-          ref={legendRef}
-          onScroll={handleScroll}
-          className="grid grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-2 content-start overflow-y-auto pr-1"
-          style={{
-            maxHeight: legendMaxHeight,
-            scrollbarWidth: "thin",
-            scrollbarColor: "var(--muted-foreground) transparent",
-          }}
-        >
-          {chartData.map((item) => {
-            const percentDenominator = percentBasis?.total ?? totalAmount;
-            const percentage =
-              percentDenominator > 0
-                ? ((item.value / percentDenominator) * 100).toFixed(1)
-                : null;
-            const isActive = activeItemId === item.id;
-            const prevAmount = previousMap.get(item.categoryId);
-            const delta =
-              prevAmount === undefined ? null : item.value - prevAmount;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`flex items-center gap-2 px-2 py-1 rounded-md text-left transition-colors cursor-pointer ${
-                  isActive ? "bg-muted" : "hover:bg-muted/50"
-                }`}
-                onClick={() => handleCategoryClick(item.categoryId)}
-                onMouseEnter={() => setActiveItemId(item.id)}
-                onMouseLeave={() => setActiveItemId(null)}
-                title={`${item.label}: ${item.count} transactions`}
-              >
-                <div
-                  className="h-2.5 w-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: item.color }}
-                />
-                <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
-                  <span className="text-sm font-medium truncate leading-tight">
-                    {item.label}
-                  </span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    <CurrencyAmount amount={item.value} />
-                    {percentage === null
-                      ? " (—)"
-                      : percentBasis?.label
-                        ? ` (${formatValueWithPrivacy(`${percentage}%`, isPrivacyMode)} ${percentBasis.label})`
-                        : ` (${formatValueWithPrivacy(`${percentage}%`, isPrivacyMode)})`}
-                  </span>
-                  {delta !== null && (
-                    <span
-                      className={`text-[11px] tabular-nums ${
-                        delta > 0
-                          ? "text-expense"
-                          : delta < 0
-                            ? "text-income"
-                            : "text-muted-foreground"
-                      }`}
-                    >
-                      {delta === 0 ? (
-                        "Same as last period"
-                      ) : (
-                        <>
-                          {delta > 0 ? "▲" : "▼"}{" "}
-                          <CurrencyAmount amount={Math.abs(delta)} /> vs last
-                          period
-                        </>
-                      )}
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Scroll indicator - shown only when legend actually overflows */}
-        {hasLegendOverflow && !isScrolledToBottom && (
-          <div className="absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-card to-transparent pointer-events-none flex items-end justify-center pb-0.5">
-            <ChevronDown className="w-4 h-4 text-muted-foreground" />
+        <div className="min-w-0">
+          <div className="flex items-center justify-between border-b border-border/65 px-1.5 pb-1.5 text-xs font-medium text-muted-foreground">
+            <span>Category</span>
+            <span className="flex gap-3">
+              <span>Amount</span>
+              <span title={percentBasis?.label}>%</span>
+            </span>
           </div>
-        )}
+          <div className="divide-y divide-border/65">
+            {(overview.length ? overview : chartData).map((item) =>
+              renderRow(item, true),
+            )}
+          </div>
+          {(overview.length < chartData.length ||
+            overview.some((item) => item.categoryIds.length > 1)) && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+              className="min-h-8 cursor-pointer rounded px-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span className="text-xs font-medium">
+                {expanded ? "Hide category details" : "View all categories"}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
+      {expanded && (
+        <div className="mt-2 divide-y divide-border/65 border-t border-border/65 pt-1">
+          {chartData.map((item) => renderRow(item, false))}
+        </div>
+      )}
     </div>
   );
 

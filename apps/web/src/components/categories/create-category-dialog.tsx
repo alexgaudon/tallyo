@@ -29,7 +29,7 @@ export function CreateCategoryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Create New Category</DialogTitle>
+          <DialogTitle>Create new category</DialogTitle>
           <DialogDescription>
             Create a new category with optional parent category and settings.
           </DialogDescription>

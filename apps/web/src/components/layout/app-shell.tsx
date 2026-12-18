@@ -14,11 +14,12 @@ import { cn } from "@/lib/utils";
 
 function Brand() {
   return (
-    <Link to="/" className="flex items-center gap-2.5">
-      <img src="/favicon.ico" alt="Tallyo" className="h-8 w-8 rounded-lg" />
-      <span className="text-lg font-semibold tracking-tight text-foreground">
-        Tallyo
-      </span>
+    <Link
+      to="/"
+      className="text-lg font-semibold tracking-tight text-foreground"
+      aria-label="Tallyo home"
+    >
+      tallyo<span className="text-accent">.</span>
     </Link>
   );
 }
@@ -40,7 +41,7 @@ export function AppShell() {
   );
 
   return (
-    <div className="min-h-dvh bg-ambient">
+    <div className="min-h-dvh">
       {/* Desktop rail */}
       <aside className="glass-surface fixed inset-y-0 left-0 z-40 hidden w-60 flex-col lg:flex">
         <div className="flex h-16 items-center px-5">
@@ -100,7 +101,11 @@ export function AppShell() {
           surface there composites above other fixed layers (toasts render
           blurred behind it and lose their taps). The outer fixed element
           carries no background; the glass lives on an inner absolutely
-          positioned element, matching the TopNav pattern. */}
+          positioned element, matching the TopNav pattern. The safe-area
+          padding stays for Safari tabs and installs made while
+          black-translucent was set; fresh iOS installs (no status-bar tag,
+          see index.html) are inset below the status bar, so the inset
+          resolves to 0 there. */}
       <header className="fixed inset-x-0 top-0 z-40 lg:hidden">
         <div className="glass absolute inset-x-0 top-0 pt-[env(safe-area-inset-top)]">
           <div className="flex h-14 items-center justify-between gap-2 px-3">
@@ -132,13 +137,11 @@ export function AppShell() {
       </header>
 
       {/* Content */}
-      <div className="lg:flex lg:min-h-dvh lg:flex-col lg:pl-60">
-        <main className="min-h-dvh pb-[calc(1.5rem_+_env(safe-area-inset-bottom))] pt-[calc(3.5rem_+_env(safe-area-inset-top))] lg:min-h-0 lg:flex-1 lg:pb-0 lg:pt-0">
+      <div className="flex min-h-dvh flex-col lg:pl-60">
+        <main className="min-w-0 flex-1 pt-[calc(3.5rem_+_env(safe-area-inset-top))] lg:pt-0">
           <Outlet />
         </main>
-        <div className="hidden lg:block">
-          <Footer />
-        </div>
+        <Footer />
       </div>
 
       <MobileNavDrawer open={mobileNavOpen} onOpenChange={setMobileNavOpen} />

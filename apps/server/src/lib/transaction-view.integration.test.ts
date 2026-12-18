@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { transaction } from "@/db/schema";
 import {
   buildTransactionOrderBy,
+  buildTransactionSummarySelection,
   buildTransactionWhere,
   transactionViewSchema,
 } from "@/lib/transaction-view";
@@ -77,4 +78,35 @@ describe.skipIf(!hasDatabase)("transaction-view integration", () => {
       expect(Number(countRows[0].count)).toBeGreaterThanOrEqual(0);
     });
   }
+
+  it("runs the filtered aggregate summary query over the full set", async (context) => {
+    const user = await db.query.user.findFirst();
+    if (!user) {
+      context.skip();
+      return;
+    }
+
+    const parsed = transactionViewSchema.parse({
+      scope: "ledger",
+      side: "all",
+      page: 1,
+      pageSize: 1,
+    });
+    const where = buildTransactionWhere(user.id, parsed);
+
+    const [summary] = await db
+      .select(buildTransactionSummarySelection())
+      .from(transaction)
+      .where(where);
+    const [{ count }] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(transaction)
+      .where(where);
+
+    expect(Number(summary.totalCount)).toBe(Number(count));
+    expect(Number.isFinite(Number(summary.totalAmount))).toBe(true);
+    expect(Number.isFinite(Number(summary.incomeAmount))).toBe(true);
+    expect(Number.isFinite(Number(summary.expenseAmount))).toBe(true);
+    expect(Number(summary.totalCount)).toBeGreaterThanOrEqual(0);
+  });
 });

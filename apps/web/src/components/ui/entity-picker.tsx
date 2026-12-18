@@ -361,6 +361,7 @@ export function EntityPicker({
         }}
         direction="bottom"
         shouldScaleBackground={false}
+        autoFocus
       >
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent

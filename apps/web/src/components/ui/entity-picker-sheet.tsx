@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -90,6 +91,7 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<OpenPickerOptions<PickerEntity> | null>(
     null,
   );
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   const close = useCallback(() => {
     // Only flip `open`: keeping `config` (and the search text) mounted lets
@@ -101,12 +103,26 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
 
   const openPicker = useCallback(
     <T extends PickerEntity>(options: OpenPickerOptions<T>) => {
+      const active = document.activeElement;
+      returnFocusRef.current =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
       setConfig(options as unknown as OpenPickerOptions<PickerEntity>);
       setSearch("");
       setOpen(true);
     },
     [],
   );
+
+  const handleCloseAutoFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    const target = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (target && target.isConnected) {
+      target.focus({ preventScroll: true });
+    }
+  }, []);
 
   const sortedEntities = useMemo(() => {
     if (!config) return [];
@@ -135,9 +151,11 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
         }}
         direction="bottom"
         shouldScaleBackground={false}
+        autoFocus
       >
         {config ? (
           <DrawerContent
+            onCloseAutoFocus={handleCloseAutoFocus}
             className={cn(
               "flex flex-col rounded-t-xl border-t border-border w-full inset-x-0 max-h-[85dvh]",
               "bg-popover text-popover-foreground",

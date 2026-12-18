@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LedgerTransaction } from "@/hooks/use-transaction-mutations";
+import { cn } from "@/lib/utils";
 
 /**
  * Offers the AI (Jev) category suggestion for a transaction that is still
@@ -10,10 +11,12 @@ export function CategorySuggestionButton({
   transaction,
   disabled,
   onApply,
+  className,
 }: {
   transaction: LedgerTransaction;
   disabled?: boolean;
   onApply: (categoryId: string) => void;
+  className?: string;
 }) {
   if (
     transaction.reviewed ||
@@ -33,7 +36,10 @@ export function CategorySuggestionButton({
       type="button"
       variant="secondary"
       size="sm"
-      className="h-7 w-full justify-start text-left text-xs font-normal"
+      className={cn(
+        "h-7 w-full justify-start text-left text-xs font-normal",
+        className,
+      )}
       disabled={disabled}
       onClick={() => onApply(transaction.suggestedCategoryId as string)}
     >
@@ -58,10 +64,12 @@ export function MerchantSuggestionButton({
   transaction,
   disabled,
   onApply,
+  className,
 }: {
   transaction: LedgerTransaction;
   disabled?: boolean;
   onApply: (merchantId: string) => void;
+  className?: string;
 }) {
   if (
     transaction.reviewed ||
@@ -81,7 +89,10 @@ export function MerchantSuggestionButton({
       type="button"
       variant="secondary"
       size="sm"
-      className="h-7 w-full justify-start text-left text-xs font-normal"
+      className={cn(
+        "h-7 w-full justify-start text-left text-xs font-normal",
+        className,
+      )}
       disabled={disabled}
       onClick={() => onApply(transaction.suggestedMerchantId as string)}
     >

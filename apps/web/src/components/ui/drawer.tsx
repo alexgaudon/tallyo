@@ -35,7 +35,7 @@ function DrawerOverlay({
     <DrawerPrimitive.Overlay
       data-slot="drawer-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/60 backdrop-blur-sm will-change-transform",
+        "fixed inset-0 z-50 bg-overlay/60 backdrop-blur-sm will-change-transform",
         className,
       )}
       {...props}

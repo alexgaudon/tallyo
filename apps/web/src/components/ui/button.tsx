@@ -10,13 +10,13 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-accent text-accent-foreground border-transparent shadow-[0_1px_2px_rgba(234,88,12,0.2),0_2px_4px_rgba(234,88,12,0.12)] hover:bg-accent/90 hover:shadow-[0_2px_4px_rgba(234,88,12,0.22),0_4px_8px_rgba(234,88,12,0.14)] hover:-translate-y-px",
+          "bg-accent text-accent-foreground border-transparent shadow-glow-sm hover:bg-accent/90 hover:shadow-glow hover:-translate-y-px",
         destructive:
-          "bg-destructive text-destructive-foreground border-transparent shadow-[0_1px_2px_rgba(220,38,38,0.15),0_2px_4px_rgba(220,38,38,0.1)] hover:shadow-[0_2px_4px_rgba(220,38,38,0.2),0_4px_8px_rgba(220,38,38,0.15)] hover:-translate-y-[1px]",
+          "bg-destructive text-destructive-foreground border-transparent shadow-destructive-sm hover:shadow-destructive hover:-translate-y-[1px]",
         outline:
           "bg-transparent border-border text-foreground hover:bg-secondary/60 hover:border-glass-border shadow-none",
         secondary:
-          "bg-secondary/75 text-secondary-foreground border-glass-border hover:bg-secondary shadow-[0_1px_2px_rgba(15,23,42,0.05),inset_0_1px_0_var(--glass-highlight)]",
+          "bg-secondary/75 text-secondary-foreground border-glass-border hover:bg-secondary shadow-control",
         ghost:
           "bg-transparent text-foreground hover:bg-secondary/55 border-transparent shadow-none",
         link: "bg-transparent text-primary underline-offset-4 hover:underline border-transparent shadow-none",

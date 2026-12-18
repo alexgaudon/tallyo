@@ -95,7 +95,7 @@ export function CreateCategoryForm({
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Category Name</FormLabel>
+              <FormLabel>Category name</FormLabel>
               <FormControl>
                 <Input
                   placeholder="Enter category name"
@@ -114,7 +114,7 @@ export function CreateCategoryForm({
           name="icon"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Icon (Optional)</FormLabel>
+              <FormLabel>Icon (optional)</FormLabel>
               <FormControl>
                 <IconPicker
                   value={field.value}
@@ -131,7 +131,7 @@ export function CreateCategoryForm({
           name="parentCategoryId"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Parent Category (Optional)</FormLabel>
+              <FormLabel>Parent category (optional)</FormLabel>
               <FormControl>
                 <CategorySelect
                   value={field.value === "none" ? null : field.value}
@@ -151,7 +151,7 @@ export function CreateCategoryForm({
             name="treatAsIncome"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Treat as Income</FormLabel>
+                <FormLabel>Treat as income</FormLabel>
                 <FormControl>
                   <Switch
                     checked={field.value}
@@ -168,7 +168,7 @@ export function CreateCategoryForm({
             name="hideFromInsights"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Hide from Insights</FormLabel>
+                <FormLabel>Hide from insights</FormLabel>
                 <FormControl>
                   <Switch
                     checked={field.value}
@@ -181,7 +181,7 @@ export function CreateCategoryForm({
         </div>
 
         <Button type="submit" className="w-full">
-          Create Category
+          Create category
         </Button>
       </form>
     </Form>

@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { merchant, merchantKeyword, transaction } from "@/db/schema";
+import { category, merchant, merchantKeyword, transaction } from "@/db/schema";
 import { enqueueSuggestionJobs } from "@/lib/suggestion-queue";
 import {
   buildTransactionOrderBy,
+  buildTransactionSummarySelection,
   buildTransactionWhere,
   type TransactionViewFilter,
   transactionViewFilterSchema,
@@ -129,6 +130,188 @@ export const handleKeywordRemoval = async (
   }
 };
 
+export const MAX_BULK_TRANSACTION_IDS = 100;
+
+export type BulkTransactionFailure = {
+  id: string;
+  message: string;
+};
+
+export type BulkTransactionResult = {
+  succeededIds: string[];
+  failed: BulkTransactionFailure[];
+};
+
+const bulkTransactionIdsSchema = z
+  .array(z.string().trim().min(1, "Transaction id is required"))
+  .min(1, "Select at least one transaction")
+  .max(
+    MAX_BULK_TRANSACTION_IDS,
+    `Select at most ${MAX_BULK_TRANSACTION_IDS} transactions at once`,
+  )
+  .transform((ids) => Array.from(new Set(ids)));
+
+async function assertOwnedCategory(userId: string, categoryId: string) {
+  const categoryRecord = await db.query.category.findFirst({
+    where: and(eq(category.id, categoryId), eq(category.userId, userId)),
+  });
+  if (!categoryRecord) {
+    throw new Error("Category not found");
+  }
+  return categoryRecord;
+}
+
+async function assertOwnedMerchant(userId: string, merchantId: string) {
+  const merchantRecord = await db.query.merchant.findFirst({
+    where: and(eq(merchant.id, merchantId), eq(merchant.userId, userId)),
+  });
+  if (!merchantRecord) {
+    throw new Error("Merchant not found");
+  }
+  return merchantRecord;
+}
+
+function validateReviewAssignment(currentTransaction: {
+  merchantId: string | null;
+  categoryId: string | null;
+}) {
+  if (!currentTransaction.merchantId && !currentTransaction.categoryId) {
+    throw new Error("Assign a category and merchant before reviewing");
+  }
+  if (!currentTransaction.categoryId) {
+    throw new Error("Assign a category before reviewing");
+  }
+  if (!currentTransaction.merchantId) {
+    throw new Error("Assign a merchant before reviewing");
+  }
+}
+
+const applyCategoryAssignment = async (
+  userId: string,
+  transactionId: string,
+  categoryId: string | null,
+) => {
+  await validateTransactionOwnership(transactionId, userId);
+  return updateTransactionField(
+    transactionId,
+    { categoryId },
+    "updating transaction category",
+    userId,
+  );
+};
+
+/**
+ * Single-action category update, shared with bulk category assignment. The
+ * target category must belong to the same user as the transaction.
+ */
+export const updateTransactionCategoryForUser = async (
+  userId: string,
+  transactionId: string,
+  categoryId: string | null,
+) => {
+  if (categoryId) {
+    await assertOwnedCategory(userId, categoryId);
+  }
+  return applyCategoryAssignment(userId, transactionId, categoryId);
+};
+
+const applyMerchantAssignment = async (
+  userId: string,
+  transactionId: string,
+  merchantId: string | null,
+  currentTransaction?: Awaited<ReturnType<typeof validateTransactionOwnership>>,
+) => {
+  const current =
+    currentTransaction ??
+    (await validateTransactionOwnership(transactionId, userId));
+
+  // Handle keyword removal from old merchant.
+  if (current.merchantId && current.merchantId !== merchantId) {
+    await handleKeywordRemoval(current, current.merchantId, transactionId);
+  }
+
+  const newMerchantRecord = merchantId
+    ? await db.query.merchant.findFirst({
+        where: and(eq(merchant.id, merchantId), eq(merchant.userId, userId)),
+        with: { keywords: true },
+      })
+    : null;
+
+  const updatedTransaction = await updateTransactionField(
+    transactionId,
+    {
+      merchantId,
+      categoryId: newMerchantRecord?.recommendedCategoryId ?? null,
+    },
+    "updating transaction merchant",
+    userId,
+  );
+
+  if (merchantId) {
+    await handleKeywordAddition(current, merchantId, userId);
+  }
+
+  return updatedTransaction;
+};
+
+/**
+ * Single-action merchant update, shared with bulk merchant assignment. Keeps
+ * the recommended-category and keyword learn/forget side effects identical.
+ */
+export const updateTransactionMerchantForUser = async (
+  userId: string,
+  transactionId: string,
+  merchantId: string | null,
+) => {
+  if (merchantId) {
+    await assertOwnedMerchant(userId, merchantId);
+  }
+  return applyMerchantAssignment(userId, transactionId, merchantId);
+};
+
+const setTransactionReviewedForUser = async (
+  userId: string,
+  transactionId: string,
+  reviewed: boolean,
+  currentTransaction?: Awaited<ReturnType<typeof validateTransactionOwnership>>,
+) => {
+  const current =
+    currentTransaction ??
+    (await validateTransactionOwnership(transactionId, userId));
+  if (reviewed) {
+    validateReviewAssignment(current);
+  }
+  return updateTransactionField(
+    transactionId,
+    { reviewed },
+    "updating transaction reviewed status",
+    userId,
+  );
+};
+
+async function runBulkTransactionAction(
+  ids: string[],
+  action: (id: string) => Promise<unknown>,
+): Promise<BulkTransactionResult> {
+  const succeededIds: string[] = [];
+  const failed: BulkTransactionFailure[] = [];
+  for (const id of ids) {
+    try {
+      await action(id);
+      succeededIds.push(id);
+    } catch (error) {
+      failed.push({
+        id,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to update transaction",
+      });
+    }
+  }
+  return { succeededIds, failed };
+}
+
 export const handleKeywordAddition = async (
   currentTransaction: { transactionDetails: string },
   newMerchantId: string,
@@ -185,6 +368,45 @@ type TransactionSummary = {
   monthlyAverage?: number;
 };
 
+export type TransactionSummaryAggregate = {
+  totalCount: number;
+  totalAmount: number;
+  incomeAmount: number;
+  expenseAmount: number;
+  minDate: string | null;
+  maxDate: string | null;
+};
+
+export type FilteredTransactionSummary = TransactionSummary & {
+  /**
+   * Signed sum of income-side rows. A reversal on the income side reduces it.
+   */
+  incomeAmount: number;
+  /**
+   * Positive outflow magnitude of expense-side rows. Refunds on the expense
+   * side reduce it, so it is net spending rather than gross outflow.
+   */
+  expenseAmount: number;
+  /** incomeAmount - expenseAmount. Transfers are excluded from all three. */
+  netAmount: number;
+};
+
+function shouldCalculateMonthlyAverage(
+  filter: Pick<TransactionViewFilter, "categories" | "merchants">,
+) {
+  return filter.categories?.length === 1 || filter.merchants?.length === 1;
+}
+
+function inclusiveMonthSpan(minDate: string, maxDate: string) {
+  const min = new Date(`${minDate.slice(0, 10)}T00:00:00Z`);
+  const max = new Date(`${maxDate.slice(0, 10)}T00:00:00Z`);
+  return (
+    (max.getUTCFullYear() - min.getUTCFullYear()) * 12 +
+    (max.getUTCMonth() - min.getUTCMonth()) +
+    1
+  );
+}
+
 /**
  * Aggregates a filtered set of transactions. `monthlyAverage` is only defined
  * when exactly one category or exactly one merchant is selected, matching the
@@ -199,10 +421,8 @@ export const computeTransactionSummary = (
   const averageAmount = totalCount > 0 ? totalAmount / totalCount : 0;
 
   let monthlyAverage: number | undefined;
-  const shouldCalculateMonthlyAverage =
-    filter.categories?.length === 1 || filter.merchants?.length === 1;
 
-  if (shouldCalculateMonthlyAverage && rows.length > 0) {
+  if (shouldCalculateMonthlyAverage(filter) && rows.length > 0) {
     const dates = rows.map((row) => new Date(row.date));
     const minDate = new Date(Math.min(...dates.map((d) => d.getTime())));
     const maxDate = new Date(Math.max(...dates.map((d) => d.getTime())));
@@ -216,6 +436,44 @@ export const computeTransactionSummary = (
   }
 
   return { totalCount, totalAmount, averageAmount, monthlyAverage };
+};
+
+/**
+ * Builds the API summary from SQL aggregate output. Existing fields keep their
+ * historical meaning (totalAmount includes every filtered row, transfers
+ * included); income/expense/net add the effective-side breakdown.
+ */
+export const computeTransactionSummaryFromAggregate = (
+  aggregate: TransactionSummaryAggregate,
+  filter: Pick<TransactionViewFilter, "categories" | "merchants">,
+): FilteredTransactionSummary => {
+  const totalCount = aggregate.totalCount;
+  const totalAmount = aggregate.totalAmount;
+  const averageAmount = totalCount > 0 ? totalAmount / totalCount : 0;
+  const incomeAmount = aggregate.incomeAmount;
+  const expenseAmount = aggregate.expenseAmount;
+  const netAmount = incomeAmount - expenseAmount;
+
+  let monthlyAverage: number | undefined;
+  if (
+    shouldCalculateMonthlyAverage(filter) &&
+    totalCount > 0 &&
+    aggregate.minDate &&
+    aggregate.maxDate
+  ) {
+    monthlyAverage =
+      totalAmount / inclusiveMonthSpan(aggregate.minDate, aggregate.maxDate);
+  }
+
+  return {
+    totalCount,
+    totalAmount,
+    averageAmount,
+    monthlyAverage,
+    incomeAmount,
+    expenseAmount,
+    netAmount,
+  };
 };
 
 export const transactionsRouter = {
@@ -335,15 +593,23 @@ export const transactionsRouter = {
           const userId = context.session.user.id;
           const where = buildTransactionWhere(userId, input);
 
-          const summaryRows = await db
-            .select({
-              amount: transaction.amount,
-              date: transaction.date,
-            })
+          // Aggregate in SQL over the full filtered set; never page rows into JS.
+          const [row] = await db
+            .select(buildTransactionSummarySelection())
             .from(transaction)
             .where(where);
 
-          return computeTransactionSummary(summaryRows, input);
+          return computeTransactionSummaryFromAggregate(
+            {
+              totalCount: Number(row?.totalCount ?? 0),
+              totalAmount: Number(row?.totalAmount ?? 0),
+              incomeAmount: Number(row?.incomeAmount ?? 0),
+              expenseAmount: Number(row?.expenseAmount ?? 0),
+              minDate: row?.minDate ?? null,
+              maxDate: row?.maxDate ?? null,
+            },
+            input,
+          );
         },
         "Error fetching transaction view summary",
         context.session?.user?.id,
@@ -355,11 +621,10 @@ export const transactionsRouter = {
     .handler(async ({ input, context }) => {
       return withErrorHandling(
         async () => {
-          const updatedTransaction = await updateTransactionField(
-            input.id,
-            { categoryId: input.categoryId },
-            "updating transaction category",
+          const updatedTransaction = await updateTransactionCategoryForUser(
             context.session?.user?.id,
+            input.id,
+            input.categoryId,
           );
           return { transaction: updatedTransaction };
         },
@@ -373,50 +638,11 @@ export const transactionsRouter = {
     .handler(async ({ input, context }) => {
       return withErrorHandling(
         async () => {
-          const currentTransaction = await validateTransactionOwnership(
-            input.id,
+          const updatedTransaction = await updateTransactionMerchantForUser(
             context.session?.user?.id,
-          );
-
-          // Handle keyword removal from old merchant
-          if (
-            currentTransaction.merchantId &&
-            currentTransaction.merchantId !== input.merchantId
-          ) {
-            await handleKeywordRemoval(
-              currentTransaction,
-              currentTransaction.merchantId,
-              input.id,
-            );
-          }
-
-          // Get new merchant record
-          const newMerchantRecord = input.merchantId
-            ? await db.query.merchant.findFirst({
-                where: eq(merchant.id, input.merchantId),
-                with: { keywords: true },
-              })
-            : null;
-
-          // Update transaction
-          const updatedTransaction = await updateTransactionField(
             input.id,
-            {
-              merchantId: input.merchantId,
-              categoryId: newMerchantRecord?.recommendedCategoryId ?? null,
-            },
-            "updating transaction merchant",
-            context.session?.user?.id,
+            input.merchantId,
           );
-
-          if (input.merchantId) {
-            await handleKeywordAddition(
-              currentTransaction,
-              input.merchantId,
-              context.session?.user?.id,
-            );
-          }
-
           return { transaction: updatedTransaction };
         },
         "Error updating transaction merchant",
@@ -429,16 +655,17 @@ export const transactionsRouter = {
     .handler(async ({ input, context }) => {
       return withErrorHandling(
         async () => {
+          const userId = context.session?.user?.id;
           const currentTransaction = await validateTransactionOwnership(
             input.id,
-            context.session?.user?.id,
+            userId,
           );
 
-          const updatedTransaction = await updateTransactionField(
+          const updatedTransaction = await setTransactionReviewedForUser(
+            userId,
             input.id,
-            { reviewed: !currentTransaction.reviewed },
-            "toggling transaction reviewed status",
-            context.session?.user?.id,
+            !currentTransaction.reviewed,
+            currentTransaction,
           );
 
           return { transaction: updatedTransaction };
@@ -486,6 +713,103 @@ export const transactionsRouter = {
 
         return { success: true };
       }, "Error deleting transaction");
+    }),
+
+  bulkUpdateTransactionReviewed: protectedProcedure
+    .input(
+      z.object({
+        ids: bulkTransactionIdsSchema,
+        reviewed: z.boolean(),
+      }),
+    )
+    .handler(async ({ input, context }) => {
+      return withErrorHandling(
+        async () => {
+          const userId = context.session.user.id;
+          return runBulkTransactionAction(input.ids, (id) =>
+            setTransactionReviewedForUser(userId, id, input.reviewed),
+          );
+        },
+        "Error updating transaction review state",
+        context.session?.user?.id,
+      );
+    }),
+
+  bulkUpdateTransactionCategory: protectedProcedure
+    .input(
+      z.object({
+        ids: bulkTransactionIdsSchema,
+        categoryId: z.string().nullable(),
+      }),
+    )
+    .handler(async ({ input, context }) => {
+      return withErrorHandling(
+        async () => {
+          const userId = context.session.user.id;
+          // Validate the target once before touching any row; a foreign or
+          // missing category fails the whole batch instead of partially applying.
+          if (input.categoryId) {
+            await assertOwnedCategory(userId, input.categoryId);
+          }
+          return runBulkTransactionAction(input.ids, (id) =>
+            applyCategoryAssignment(userId, id, input.categoryId),
+          );
+        },
+        "Error updating transaction categories",
+        context.session?.user?.id,
+      );
+    }),
+
+  bulkUpdateTransactionMerchant: protectedProcedure
+    .input(
+      z.object({
+        ids: bulkTransactionIdsSchema,
+        merchantId: z.string().nullable(),
+      }),
+    )
+    .handler(async ({ input, context }) => {
+      return withErrorHandling(
+        async () => {
+          const userId = context.session.user.id;
+          // Validate the target once before touching any row; a foreign or
+          // missing merchant fails the whole batch instead of partially applying.
+          if (input.merchantId) {
+            await assertOwnedMerchant(userId, input.merchantId);
+          }
+          return runBulkTransactionAction(input.ids, (id) =>
+            applyMerchantAssignment(userId, id, input.merchantId),
+          );
+        },
+        "Error updating transaction merchants",
+        context.session?.user?.id,
+      );
+    }),
+
+  bulkDeleteTransactions: protectedProcedure
+    .input(z.object({ ids: bulkTransactionIdsSchema }))
+    .handler(async ({ input, context }) => {
+      return withErrorHandling(
+        async () => {
+          const userId = context.session.user.id;
+          const deleted = await db
+            .delete(transaction)
+            .where(
+              and(
+                eq(transaction.userId, userId),
+                inArray(transaction.id, input.ids),
+              ),
+            )
+            .returning({ id: transaction.id });
+          const deletedIds = new Set(deleted.map((row) => row.id));
+          const succeededIds = input.ids.filter((id) => deletedIds.has(id));
+          const failed = input.ids
+            .filter((id) => !deletedIds.has(id))
+            .map((id) => ({ id, message: "Transaction not found" }));
+          return { succeededIds, failed };
+        },
+        "Error deleting transactions",
+        context.session?.user?.id,
+      );
     }),
 
   splitTransaction: protectedProcedure

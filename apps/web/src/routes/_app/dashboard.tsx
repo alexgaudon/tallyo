@@ -15,19 +15,19 @@ import { MerchantStats } from "@/components/dashboard/merchant-stats";
 import { MonthlyTrend } from "@/components/dashboard/monthly-trend";
 import { PaydayPill } from "@/components/dashboard/payday-pill";
 import { SpendCalendar } from "@/components/dashboard/spend-calendar";
-import { PeriodInsights } from "@/components/dashboard/period-insights";
 import { Stats } from "@/components/dashboard/stats";
 import { TransactionStats } from "@/components/dashboard/transaction-stats";
 import { UnreviewedTransactionsBanner } from "@/components/dashboard/unreviewed-transactions-banner";
 import { UpcomingPanel } from "@/components/dashboard/upcoming-panel";
 import DateRangePicker from "@/components/date-picker/date-range-picker";
 import { TransactionsLens } from "@/components/layout/lens";
-import { PageHeader } from "@/components/layout/page-header";
+import { pageContentWidth, PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { ChartFrame } from "@/components/ui/chart-frame";
-import { Panel } from "@/components/ui/panel";
+import { Panel, type PanelProps } from "@/components/ui/panel";
 import { useSession } from "@/lib/auth-client";
 import { canvasOverviewQueryOptions } from "@/lib/canvas";
+import { type ComparisonBasis } from "@/lib/period-comparison";
 import { type ViewSearch, viewSearchSchema } from "@/lib/transaction-view";
 import { cn, dateRangeToApiFormat } from "@/lib/utils";
 import { shiftMonth } from "@/lib/spend-calendar";
@@ -35,6 +35,7 @@ import { shiftMonth } from "@/lib/spend-calendar";
 const lensFilterSchema = {
   categories: z.array(z.string()).optional(),
   merchants: z.array(z.string()).optional(),
+  transactionId: z.string().optional(),
   q: z.string().optional(),
   review: z.enum(["all", "reviewed", "unreviewed"]).optional(),
   noMerchant: z.boolean().optional(),
@@ -53,6 +54,12 @@ const searchSchema = z.object({
   // Back button dismisses it.
   lens: z.enum(["transactions"]).optional(),
   lensTitle: z.string().optional(),
+  lensScope: z.literal("insights").optional(),
+  // Detail drawer record; UI-only, so the canvas loader ignores it.
+  transaction: z
+    .union([z.string(), z.number()])
+    .transform((value) => String(value))
+    .optional(),
   ...lensFilterSchema,
 });
 
@@ -93,6 +100,10 @@ function RouteComponent() {
   const [trendMonths, setTrendMonths] = useState<6 | 12>(6);
   // Horizon for the upcoming recurring panel; independent of the canvas range.
   const [upcomingDays, setUpcomingDays] = useState<7 | 14 | 30>(14);
+  // Baseline the cash-flow KPIs compare against, as the old period-insights
+  // widget did: typical results, or the immediately preceding period.
+  const [comparisonBasis, setComparisonBasis] =
+    useState<ComparisonBasis>("average");
   // The spend calendar browses its own months, but it is anchored to the
   // month the canvas range starts in: changing the date range re-homes the
   // calendar there. Adjusting state during render (per the React docs,
@@ -133,7 +144,7 @@ function RouteComponent() {
   const openTransactionsLens = (
     title: string,
     view: Partial<ViewSearch>,
-    opts?: { withRange?: boolean },
+    opts?: { withRange?: boolean; scope?: "insights" },
   ) => {
     const withRange = opts?.withRange ?? true;
     navigate({
@@ -143,6 +154,7 @@ function RouteComponent() {
         to: withRange ? range.to : undefined,
         lens: "transactions" as const,
         lensTitle: title,
+        lensScope: opts?.scope,
         ...view,
       },
       // The lens overlays the canvas; the page behind must not move.
@@ -160,12 +172,13 @@ function RouteComponent() {
   };
 
   const handleLensViewChange = (next: ViewSearch) => {
-    navigate({
+    return navigate({
       to: "/dashboard",
       search: (prev) => ({
         ...prev,
         categories: next.categories,
         merchants: next.merchants,
+        transactionId: next.transactionId,
         q: next.q,
         review: next.review,
         noMerchant: next.noMerchant,
@@ -186,6 +199,7 @@ function RouteComponent() {
     to: search.to,
     categories: search.categories,
     merchants: search.merchants,
+    transactionId: search.transactionId,
     q: search.q,
     review: search.review,
     noMerchant: search.noMerchant,
@@ -208,8 +222,7 @@ function RouteComponent() {
           ? format(newDateRange.to, "yyyy-MM-dd")
           : undefined,
       } as SearchParams,
-      // Changing the range swaps the canvas in place; the reader's scroll
-      // position (and the collapsed sticky header) must be preserved.
+      // Changing the range swaps the canvas in place without moving the reader.
       resetScroll: false,
     });
   };
@@ -217,29 +230,11 @@ function RouteComponent() {
   return (
     <div className="min-h-full overflow-x-clip">
       <PageHeader
-        eyebrow={format(new Date(), "EEEE, MMM d, yyyy")}
-        title={
-          <>
-            Welcome back,{" "}
-            <span className="text-accent">
-              {session?.settings?.displayName?.split(" ")[0] ??
-                session?.user?.name?.split(" ")[0] ??
-                "there"}
-            </span>{" "}
-            👋
-          </>
-        }
-        description="Here's your financial picture for this period."
+        title="Dashboard"
         stackOnMobile
         sticky
         actions={
           <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
-            {session?.settings?.payAnchorDate ? (
-              <PaydayPill
-                anchorDate={session.settings.payAnchorDate}
-                className="w-full justify-center sm:w-auto sm:justify-start"
-              />
-            ) : null}
             <div className="w-full sm:w-auto">
               <DateRangePicker
                 value={dateRange}
@@ -260,7 +255,9 @@ function RouteComponent() {
         }
       />
 
-      <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
+      <div
+        className={cn(pageContentWidth, "space-y-4 py-5 sm:space-y-6 sm:py-6")}
+      >
         <UnreviewedTransactionsBanner
           count={session?.meta?.unreviewedTransactionCount ?? 0}
           onReviewClick={() =>
@@ -272,22 +269,72 @@ function RouteComponent() {
           }
         />
 
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.65fr)] xl:grid-flow-row-dense xl:items-start">
-          <Panel title="Cash flow overview">
-            <ChartFrame
-              isLoading={isLoading}
-              isEmpty={!stats?.stats.totalTransactions}
-              emptyTitle="No activity yet"
-              emptyDescription="Add transactions to see your income and spending."
-            >
-              <Stats data={stats} embedded />
-            </ChartFrame>
-          </Panel>
+        {/* Row 1 — how the period reads at a glance. The standalone period
+            insights widget is gone: every KPI carries its own comparison
+            badge, so each number sits next to its context. */}
+        <DashboardPanel
+          title="Cash flow overview"
+          className="gap-2 py-3 sm:py-3"
+          actions={
+            previousTotals ? (
+              <SegmentedControl
+                value={comparisonBasis}
+                options={[
+                  { value: "average", label: "vs Average" },
+                  { value: "previous", label: "vs Previous period" },
+                ]}
+                onChange={setComparisonBasis}
+              />
+            ) : undefined
+          }
+        >
+          <ChartFrame
+            isLoading={isLoading}
+            isEmpty={!stats?.stats.totalTransactions}
+            emptyTitle="No activity yet"
+            emptyDescription="Add transactions to see your income and spending."
+          >
+            <Stats
+              data={stats}
+              previous={previousTotals}
+              basis={comparisonBasis}
+              onMetricSelect={(side, title) => {
+                const categories = [
+                  ...new Set(
+                    [
+                      ...(side !== "expense"
+                        ? (data?.incomeCategoryData ?? [])
+                        : []),
+                      ...(side !== "income" ? (data?.categoryData ?? []) : []),
+                    ].map(({ category }) => category.id),
+                  ),
+                ];
+                if (categories.length)
+                  openTransactionsLens(
+                    title,
+                    { review: "reviewed", side, categories },
+                    { scope: "insights" },
+                  );
+              }}
+              selectable={{
+                income: !!data?.incomeCategoryData.length,
+                expense: !!data?.categoryData.length,
+                all: !!(
+                  data?.incomeCategoryData.length || data?.categoryData.length
+                ),
+              }}
+            />
+          </ChartFrame>
+        </DashboardPanel>
 
-          <Panel
+        {/* Row 2 — performance and forecasting. The trend claims ~60% and
+            the upcoming forecast ~40%. Upcoming leads the DOM so the mobile
+            stack keeps it above the trend; the explicit column starts swap
+            them back at lg. */}
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <DashboardPanel
             title="Upcoming"
-            description="Recurring occurrences, forecast from your rules"
-            className="xl:col-start-1"
+            className="xl:col-start-2 xl:row-start-1"
             actions={
               <SegmentedControl
                 value={String(upcomingDays)}
@@ -302,12 +349,41 @@ function RouteComponent() {
               />
             }
           >
-            <UpcomingPanel days={upcomingDays} />
-          </Panel>
+            <div className="space-y-4">
+              {session?.settings?.payAnchorDate ? (
+                <PaydayPill anchorDate={session.settings.payAnchorDate} />
+              ) : null}
+              <UpcomingPanel
+                key={upcomingDays}
+                days={upcomingDays}
+                monthProjection={stats?.stats.monthProjection ?? null}
+              />
+            </div>
+          </DashboardPanel>
 
-          <Panel
+          <DashboardPanel
+            title="Monthly trend"
+            className="xl:col-start-1 xl:row-start-1"
+            actions={
+              <SegmentedControl
+                value={String(trendMonths)}
+                options={[
+                  { value: "6", label: "6 months" },
+                  { value: "12", label: "12 months" },
+                ]}
+                onChange={(value) => setTrendMonths(Number(value) as 6 | 12)}
+              />
+            }
+          >
+            <MonthlyTrend months={trendMonths} />
+          </DashboardPanel>
+        </div>
+
+        {/* Row 3 — where the money went: two complementary breakdowns of the
+            same period, side by side. */}
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
+          <DashboardPanel
             title="Spending breakdown"
-            className="xl:col-start-2 xl:self-stretch"
             actions={
               <>
                 <SegmentedControl
@@ -345,7 +421,7 @@ function RouteComponent() {
               {categoryData ? (
                 <CategoryPieChart
                   data={categoryData}
-                  previous={previousCategories}
+                  previous={showIncome ? undefined : previousCategories}
                   from={range.from}
                   to={range.to}
                   embedded
@@ -357,26 +433,18 @@ function RouteComponent() {
                         }
                       : undefined
                   }
-                  onCategorySelect={(categoryId, label) =>
-                    openTransactionsLens(label, { categories: [categoryId] })
+                  onCategorySelect={(categories, label) =>
+                    openTransactionsLens(label, {
+                      categories,
+                      side: showIncome ? "income" : "expense",
+                    })
                   }
                 />
               ) : null}
             </ChartFrame>
-          </Panel>
+          </DashboardPanel>
 
-          <Panel title="Period insights" className="xl:col-start-1">
-            <ChartFrame
-              isLoading={isLoading}
-              isEmpty={!stats?.stats.totalTransactions}
-              emptyTitle="No insights yet"
-              emptyDescription="Add more history to see how this period compares."
-            >
-              <PeriodInsights data={stats} previous={previousTotals} embedded />
-            </ChartFrame>
-          </Panel>
-
-          <Panel title="Income flow" className="xl:col-start-2">
+          <DashboardPanel title="Income flow">
             <ChartFrame
               isLoading={isLoading}
               isEmpty={!data?.sankeyData.totalIncome}
@@ -388,15 +456,21 @@ function RouteComponent() {
                   data={data.sankeyData}
                   from={range.from}
                   to={range.to}
-                  embedded
+                  onCategorySelect={(categories, label) =>
+                    openTransactionsLens(label, { categories })
+                  }
                 />
               ) : null}
             </ChartFrame>
-          </Panel>
+          </DashboardPanel>
         </div>
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <Panel title="Top Merchants">
+        {/* Row 4 — transaction-level insights. Equal thirds at xl; at md the
+            two lists pair up and the spend calendar spans the row (its grid
+            caps its own width and centers, so the wide cell is breathing
+            room, not a stretched chart). */}
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 2xl:grid-cols-3">
+          <DashboardPanel title="Top merchants">
             <ChartFrame
               isLoading={isLoading}
               isEmpty={!data?.merchantStats.length}
@@ -413,9 +487,9 @@ function RouteComponent() {
                 }
               />
             </ChartFrame>
-          </Panel>
+          </DashboardPanel>
 
-          <Panel title="Largest Transactions">
+          <DashboardPanel title="Largest transactions">
             <ChartFrame
               isLoading={isLoading}
               isEmpty={!data?.transactionStats.length}
@@ -427,37 +501,15 @@ function RouteComponent() {
                 from={range.from}
                 to={range.to}
                 onTransactionSelect={(transactionId, title) =>
-                  openTransactionsLens(title, { q: transactionId })
+                  openTransactionsLens(title, { transactionId })
                 }
               />
             </ChartFrame>
-          </Panel>
-        </div>
+          </DashboardPanel>
 
-        {/* Bottom canvas row: at xl the trend claims two thirds and the
-            spend calendar the last third; below xl the panels stack so the
-            calendar's cells stay readable. Panels stretch to a shared
-            height like the panels above. */}
-        <div className="grid grid-cols-1 gap-8 xl:grid-cols-3">
-          <Panel
-            title="Monthly trend"
-            className="xl:col-span-2"
-            actions={
-              <SegmentedControl
-                value={String(trendMonths)}
-                options={[
-                  { value: "6", label: "6 months" },
-                  { value: "12", label: "12 months" },
-                ]}
-                onChange={(value) => setTrendMonths(Number(value) as 6 | 12)}
-              />
-            }
-          >
-            <MonthlyTrend months={trendMonths} />
-          </Panel>
-
-          <Panel
+          <DashboardPanel
             title="Spend calendar"
+            className="md:col-span-2 2xl:col-span-1"
             actions={
               <div className="flex items-center gap-1">
                 <Button
@@ -487,7 +539,7 @@ function RouteComponent() {
             }
           >
             <SpendCalendar month={calendarMonth} />
-          </Panel>
+          </DashboardPanel>
         </div>
       </div>
 
@@ -495,12 +547,22 @@ function RouteComponent() {
         <TransactionsLens
           title={search.lensTitle ?? "Transactions"}
           view={lensView}
+          scope={search.lensScope}
+          description={
+            search.lensScope === "insights"
+              ? "Transactions included in the dashboard’s cash flow."
+              : undefined
+          }
           onViewChange={handleLensViewChange}
           onClose={closeLens}
         />
       ) : null}
     </div>
   );
+}
+
+function DashboardPanel(props: PanelProps) {
+  return <Panel {...props} variant="dashboard" />;
 }
 
 /**
@@ -517,20 +579,21 @@ function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="flex w-fit items-center gap-1 rounded-lg bg-muted/60 p-0.5">
+    <div className="flex w-fit flex-wrap items-center gap-0.5 rounded-lg border border-border/70 bg-muted/40 p-0.5">
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
+          aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer",
+            "min-h-8 px-2.5 rounded-md cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-ring",
             value === option.value
-              ? "bg-background text-foreground shadow-sm"
+              ? "bg-card text-foreground"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {option.label}
+          <span className="text-xs font-medium">{option.label}</span>
         </button>
       ))}
     </div>
