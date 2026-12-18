@@ -429,7 +429,9 @@ function RouteComponent() {
                   data={data.sankeyData}
                   from={range.from}
                   to={range.to}
-                  embedded
+                  onCategorySelect={(categories, label) =>
+                    openTransactionsLens(label, { categories })
+                  }
                 />
               ) : null}
             </ChartFrame>
