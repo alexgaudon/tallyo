@@ -146,6 +146,19 @@ describe("viewToFilter", () => {
     expect(viewToFilter(makeSearch({ q: "" })).text).toBeUndefined();
   });
 
+  it("maps a selected transaction separately from free-text search", () => {
+    const transactionId = "6e0a6eb4-9274-4f4e-8037-339e5b61017a";
+    const filter = viewToFilter(makeSearch({ transactionId, q: "coffee" }));
+
+    expect(filter.transactionId).toBe(transactionId);
+    expect(filter.text).toBe("coffee");
+    expect(
+      getViewFilterChips(makeSearch({ transactionId })).map(
+        (chip) => chip.label,
+      ),
+    ).toEqual(["Selected transaction"]);
+  });
+
   it("passes review and side through", () => {
     const filter = viewToFilter(
       makeSearch({ review: "unreviewed", side: "income" }),
@@ -210,6 +223,7 @@ describe("viewToInput", () => {
       range: undefined,
       categories: undefined,
       merchants: undefined,
+      transactionId: undefined,
       text: "coffee",
       reviewState: "all",
       withoutMerchant: undefined,
@@ -232,6 +246,7 @@ describe("hasActiveViewFilters", () => {
     ["to", { to: "2024-12-31" }],
     ["categories", { categories: ["cat_1"] }],
     ["merchants", { merchants: ["mer_1"] }],
+    ["transactionId", { transactionId: "tx_1" }],
     ["q", { q: "coffee" }],
     ["noMerchant", { noMerchant: true }],
     ["side", { side: "expense" }],
@@ -411,6 +426,7 @@ describe("clearedViewSearch", () => {
         to: "2024-12-31",
         categories: ["cat_1"],
         merchants: ["mer_1"],
+        transactionId: "tx_1",
         q: "coffee",
         noMerchant: true,
         side: "income",

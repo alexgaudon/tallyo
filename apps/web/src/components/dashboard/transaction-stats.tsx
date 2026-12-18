@@ -88,7 +88,7 @@ export function TransactionStats({
             void navigate({
               to: "/transactions",
               search: {
-                q: transaction.id,
+                transactionId: transaction.id,
                 from,
                 to,
               },

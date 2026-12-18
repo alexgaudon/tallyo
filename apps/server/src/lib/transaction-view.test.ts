@@ -119,6 +119,15 @@ describe("buildTransactionWhere", () => {
       expect(params.slice(2)).toEqual(["cat-a", "cat-b"]);
     });
 
+    it("transactionId matches exactly one transaction", () => {
+      const { sql, params } = toQuery({
+        transactionId: "tx_123",
+        text: "coffee",
+      });
+      expect(sql).toContain('"transactions"."id" = $3');
+      expect(params.slice(2, 4)).toEqual(["tx_123", "%coffee%"]);
+    });
+
     it("an empty categories array adds no predicate", () => {
       const { sql, params } = toQuery({ categories: [] });
       expect(sql).not.toContain('"transactions"."category_id" in');

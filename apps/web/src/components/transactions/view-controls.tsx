@@ -102,6 +102,7 @@ function countActiveFilters(search: ViewSearch): number {
     (search.to ? 1 : 0) +
     (search.categories?.length ?? 0) +
     (search.merchants?.length ?? 0) +
+    (search.transactionId ? 1 : 0) +
     (search.q ? 1 : 0) +
     (search.review !== "all" ? 1 : 0) +
     (search.side !== "all" ? 1 : 0) +
