@@ -1,3 +1,4 @@
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
@@ -42,6 +43,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useDebounce } from "@/hooks/use-debounce";
+import { canUseScopedShortcut } from "@/lib/ledger-keyboard";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSession } from "@/lib/auth-client";
 import {
@@ -141,6 +143,20 @@ export function ViewControls({
   onViewChange,
   resultCount,
 }: ViewControlsProps = {}) {
+  useHotkey(
+    "/",
+    (event) => {
+      if (!canUseScopedShortcut(event)) return;
+      const input = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Search transactions"]',
+      );
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      input.select();
+    },
+    { ignoreInputs: true },
+  );
+
   if (view && onViewChange) {
     return (
       <TransactionsToolbar
@@ -352,6 +368,7 @@ function TransactionsToolbar({
             placeholder="Search transactions, notes, or IDs..."
             className="pl-9"
             aria-label="Search transactions"
+            aria-keyshortcuts="/"
           />
         }
         filters={
@@ -820,6 +837,7 @@ function ViewControlsForm({
           className="pl-9"
           containerClassName="flex-1"
           aria-label="Search transactions"
+          aria-keyshortcuts="/"
         />
         <Button
           type="button"

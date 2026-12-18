@@ -1,5 +1,12 @@
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { format, parseISO } from "date-fns";
-import { useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { formatCategoryText } from "@/components/categories/category-select";
 import {
   AlertDialog,
@@ -18,17 +25,20 @@ import { CurrencyAmount } from "@/components/ui/currency-amount";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { RecordDrawer } from "@/components/ui/record-drawer";
 import { Textarea } from "@/components/ui/textarea";
+import type { TransactionReviewNavigation } from "@/hooks/use-transaction-review-navigation";
 import type {
   LedgerTransaction,
   TransactionMutations,
   TransactionPendingKind,
 } from "@/hooks/use-transaction-mutations";
+import { canUseScopedShortcut } from "@/lib/ledger-keyboard";
 import {
   getMissingAssignment,
   getSplitSiblings,
   getTransactionSide,
   getTransactionSideLabel,
 } from "@/lib/transaction-detail";
+import { cn } from "@/lib/utils";
 import {
   CategorySuggestionButton,
   MerchantSuggestionButton,
@@ -43,6 +53,7 @@ export interface TransactionDetailDrawerProps {
   mutations: TransactionMutations;
   pendingKind?: TransactionPendingKind | null;
   isLoading?: boolean;
+  reviewNavigation?: TransactionReviewNavigation;
   onOpenChange: (open: boolean) => void;
   onClose: (options?: { replace?: boolean; ignoreBlocker?: boolean }) => void;
   onOpenTransaction: (transactionId: string) => void;
@@ -77,6 +88,17 @@ function formatTransactionDate(dateValue: string | Date) {
   return format(parseTransactionDate(dateValue), "EEEE, MMMM d, yyyy");
 }
 
+function ShortcutKey({ children }: { children: ReactNode }) {
+  return (
+    <kbd
+      aria-hidden="true"
+      className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded border border-current px-1 font-mono text-[10px] leading-none opacity-75"
+    >
+      {children}
+    </kbd>
+  );
+}
+
 type NotesDraft = {
   id: string;
   baseNotes: string;
@@ -98,6 +120,7 @@ export function TransactionDetailDrawer({
   mutations,
   pendingKind = null,
   isLoading = false,
+  reviewNavigation,
   onOpenChange,
   onClose,
   onOpenTransaction,
@@ -113,6 +136,25 @@ export function TransactionDetailDrawer({
     message: string;
   } | null>(null);
   const [quickSplittingId, setQuickSplittingId] = useState<string | null>(null);
+  const [reviewInProgress, setReviewInProgress] = useState(false);
+  const [reviewError, setReviewError] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+  const [reviewStatus, setReviewStatus] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+  const transactionRef = useRef(transaction);
+  useEffect(() => {
+    transactionRef.current = transaction;
+  }, [transaction]);
+  const previousTransactionIdRef = useRef(transaction?.id ?? null);
+  const previousMerchantIdRef = useRef(transaction?.merchant?.id ?? null);
+  const previousCategoryIdRef = useRef(transaction?.category?.id ?? null);
+  const reviewActionRef = useRef<HTMLButtonElement>(null);
+  const merchantSectionRef = useRef<HTMLElement>(null);
+  const categorySectionRef = useRef<HTMLElement>(null);
 
   const transactionId = transaction?.id ?? null;
   const currentNotes = transaction?.notes ?? "";
@@ -123,6 +165,17 @@ export function TransactionDetailDrawer({
       ? notesDraft.value
       : currentNotes;
   const dirty = Boolean(transaction && draft !== currentNotes);
+
+  const missingAssignment = transaction
+    ? getMissingAssignment(transaction)
+    : null;
+  const isReviewDisabled = Boolean(
+    transaction &&
+    !transaction.reviewed &&
+    missingAssignment &&
+    missingAssignment.length > 0,
+  );
+  const isReviewBusy = reviewInProgress || pendingKind === "review";
 
   const resetDraft = () => {
     if (!transaction) return;
@@ -186,6 +239,201 @@ export function TransactionDetailDrawer({
     }
   };
 
+  const handleReviewAction = async () => {
+    const current = transactionRef.current;
+    if (!current || isReviewBusy || (!current.reviewed && isReviewDisabled)) {
+      return;
+    }
+    setReviewError(null);
+    setReviewStatus(null);
+    setReviewInProgress(true);
+    try {
+      if (current.reviewed) {
+        if (typeof mutations.toggleReviewedAsync === "function") {
+          await mutations.toggleReviewedAsync({ id: current.id });
+        } else {
+          mutations.toggleReviewed({ id: current.id });
+        }
+        return;
+      }
+
+      // Resolve the next unreviewed row before the optimistic review removes
+      // the current row, so shifted pagination can never skip its successor.
+      const nextTarget = reviewNavigation
+        ? await reviewNavigation.resolveNextUnreviewed(current)
+        : null;
+
+      const nextNotes = draft === "" ? null : draft;
+      if ((current.notes ?? null) !== nextNotes) {
+        if (typeof mutations.updateNotesAsync === "function") {
+          await mutations.updateNotesAsync({
+            id: current.id,
+            notes: nextNotes,
+          });
+        } else {
+          mutations.updateNotes({ id: current.id, notes: nextNotes });
+        }
+      }
+
+      if (typeof mutations.toggleReviewedAsync === "function") {
+        await mutations.toggleReviewedAsync({ id: current.id });
+      } else {
+        mutations.toggleReviewed({ id: current.id });
+      }
+
+      if (!reviewNavigation) return;
+      if (nextTarget) {
+        await reviewNavigation.advanceToTarget(nextTarget, true);
+      } else {
+        const outcome = await reviewNavigation.finishReview();
+        if (outcome === "finished") {
+          setReviewStatus({
+            id: current.id,
+            message: "No more unreviewed transactions in this view.",
+          });
+        }
+      }
+    } catch (error) {
+      setReviewError({
+        id: current.id,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to update this transaction.",
+      });
+    } finally {
+      setReviewInProgress(false);
+    }
+  };
+
+  const handleNextUnreviewed = async () => {
+    const current = transactionRef.current;
+    if (!current || !reviewNavigation || isReviewBusy) return;
+    if (dirty) {
+      setReviewStatus({
+        id: current.id,
+        message: "Save notes before moving to the next transaction.",
+      });
+      return;
+    }
+    setReviewError(null);
+    setReviewStatus(null);
+    setReviewInProgress(true);
+    try {
+      const target = await reviewNavigation.resolveNextUnreviewed(current);
+      if (!target) {
+        setReviewStatus({
+          id: current.id,
+          message: "No more unreviewed transactions in this view.",
+        });
+        return;
+      }
+      await reviewNavigation.advanceToTarget(target, false);
+    } catch (error) {
+      setReviewError({
+        id: current.id,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to open the next transaction.",
+      });
+    } finally {
+      setReviewInProgress(false);
+    }
+  };
+
+  const focusPrimaryReviewControl = useCallback(() => {
+    const current = transactionRef.current;
+    if (!current) return;
+    if (!current.reviewed) {
+      if (!current.merchant) {
+        merchantSectionRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (!current.category) {
+        categorySectionRef.current?.focus({ preventScroll: true });
+        return;
+      }
+    }
+    reviewActionRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (!open || !transactionId) return;
+    const frame = requestAnimationFrame(() => {
+      focusPrimaryReviewControl();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, transactionId, focusPrimaryReviewControl]);
+
+  // After a suggestion or picker selection changes an assignment, move focus
+  // to the next missing field or the primary review action instead of leaving
+  // it on a removed suggestion button or a closed combobox trigger.
+  useEffect(() => {
+    const current = transactionRef.current;
+    const currentId = current?.id ?? null;
+    const merchantId = current?.merchant?.id ?? null;
+    const categoryId = current?.category?.id ?? null;
+    const transactionChanged = previousTransactionIdRef.current !== currentId;
+    const merchantChanged = previousMerchantIdRef.current !== merchantId;
+    const categoryChanged = previousCategoryIdRef.current !== categoryId;
+    previousTransactionIdRef.current = currentId;
+    previousMerchantIdRef.current = merchantId;
+    previousCategoryIdRef.current = categoryId;
+    if (
+      !open ||
+      !current ||
+      current.reviewed ||
+      transactionChanged ||
+      (!merchantChanged && !categoryChanged)
+    ) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const latest = transactionRef.current;
+      if (!latest || latest.reviewed) return;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active.matches('input, textarea, select, [contenteditable="true"]')
+      ) {
+        return;
+      }
+      focusPrimaryReviewControl();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [
+    open,
+    transactionId,
+    transaction?.reviewed,
+    transaction?.merchant?.id,
+    transaction?.category?.id,
+    focusPrimaryReviewControl,
+  ]);
+
+  useHotkey(
+    "R",
+    (event) => {
+      if (!canUseScopedShortcut(event, { allowRecordDrawer: true })) return;
+      const current = transactionRef.current;
+      if (!current || current.reviewed) return;
+      void handleReviewAction();
+    },
+    { enabled: open && Boolean(transaction), ignoreInputs: true },
+  );
+
+  useHotkey(
+    "N",
+    (event) => {
+      if (!canUseScopedShortcut(event, { allowRecordDrawer: true })) return;
+      void handleNextUnreviewed();
+    },
+    {
+      enabled: open && Boolean(transaction) && Boolean(reviewNavigation),
+      ignoreInputs: true,
+    },
+  );
+
   const isSplitting =
     quickSplittingId === transactionId || pendingKind === "split";
 
@@ -228,14 +476,44 @@ export function TransactionDetailDrawer({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Button
-        type="button"
-        onClick={saveNotes}
-        disabled={!dirty || pendingKind === "notes"}
-        className="w-full sm:w-auto"
-      >
-        {pendingKind === "notes" ? "Saving..." : "Save notes"}
-      </Button>
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={saveNotes}
+          disabled={!dirty || pendingKind === "notes" || isReviewBusy}
+          className="w-full sm:w-auto"
+        >
+          {pendingKind === "notes" ? "Saving..." : "Save notes"}
+        </Button>
+        {transaction.reviewed ? (
+          <Button
+            ref={reviewActionRef}
+            type="button"
+            variant="outline"
+            onClick={() => void handleReviewAction()}
+            disabled={isReviewBusy}
+            className="w-full sm:w-auto"
+          >
+            {isReviewBusy ? "Updating..." : "Mark as unreviewed"}
+          </Button>
+        ) : (
+          <Button
+            ref={reviewActionRef}
+            type="button"
+            onClick={() => void handleReviewAction()}
+            disabled={isReviewDisabled || isReviewBusy}
+            title={
+              isReviewDisabled ? (missingAssignment ?? undefined) : undefined
+            }
+            aria-keyshortcuts="R"
+            className="w-full sm:w-auto"
+          >
+            {isReviewBusy ? "Reviewing..." : "Mark as reviewed"}
+            <ShortcutKey>R</ShortcutKey>
+          </Button>
+        )}
+      </div>
     </>
   ) : (
     <Button
@@ -248,21 +526,22 @@ export function TransactionDetailDrawer({
     </Button>
   );
 
-  const missingAssignment = transaction
-    ? getMissingAssignment(transaction)
-    : null;
-  const isReviewDisabled = Boolean(
-    transaction &&
-    !transaction.reviewed &&
-    missingAssignment &&
-    missingAssignment.length > 0,
-  );
   const sideLabel = transaction
     ? getTransactionSideLabel(getTransactionSide(transaction))
     : "";
   const splitSiblings = transaction
     ? getSplitSiblings(transaction, ledgerTransactions)
     : [];
+  const needsMerchant = Boolean(
+    transaction && !transaction.reviewed && !transaction.merchant,
+  );
+  const needsCategory = Boolean(
+    transaction && !transaction.reviewed && !transaction.category,
+  );
+  const currentReviewError =
+    reviewError?.id === transactionId ? reviewError : null;
+  const currentReviewStatus =
+    reviewStatus?.id === transactionId ? reviewStatus : null;
 
   return (
     <RecordDrawer
@@ -317,33 +596,155 @@ export function TransactionDetailDrawer({
                 {transaction.reviewed ? "Reviewed" : "Needs review"}
               </Badge>
             </div>
-            <div className="mt-4 flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="min-w-0 text-xs text-muted-foreground">
-                {transaction.reviewed
-                  ? "This transaction has been reviewed."
-                  : (missingAssignment ??
-                    "Review this transaction to finish processing it.")}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full sm:w-auto"
-                disabled={isReviewDisabled || pendingKind === "review"}
-                title={
-                  isReviewDisabled
-                    ? (missingAssignment ?? undefined)
-                    : undefined
-                }
-                onClick={() => mutations.toggleReviewed({ id: transaction.id })}
-              >
-                {pendingKind === "review"
-                  ? "Updating..."
-                  : transaction.reviewed
-                    ? "Mark as unreviewed"
-                    : "Mark as reviewed"}
-              </Button>
+            <div className="mt-4 flex flex-col gap-2 border-t border-border/60 pt-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    {transaction.reviewed
+                      ? "This transaction has been reviewed."
+                      : (missingAssignment ??
+                        "Review this transaction to finish processing it.")}
+                  </p>
+                  {reviewNavigation ? (
+                    <p className="text-[11px] text-muted-foreground/80">
+                      {transaction.reviewed
+                        ? "N next unreviewed · Esc close"
+                        : "R mark reviewed · N next unreviewed · Esc close"}
+                    </p>
+                  ) : null}
+                </div>
+                {reviewNavigation ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    disabled={isReviewBusy}
+                    aria-keyshortcuts="N"
+                    onClick={() => void handleNextUnreviewed()}
+                  >
+                    Next unreviewed
+                    <ShortcutKey>N</ShortcutKey>
+                  </Button>
+                ) : null}
+              </div>
+              {currentReviewError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {currentReviewError.message}
+                </p>
+              ) : null}
+              {currentReviewStatus ? (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {currentReviewStatus.message}
+                </p>
+              ) : null}
             </div>
+          </section>
+
+          <section
+            ref={merchantSectionRef}
+            tabIndex={-1}
+            aria-labelledby="transaction-drawer-merchant-label"
+            className={cn(
+              "space-y-2 rounded-xl border p-4 focus:outline-2 focus:outline-offset-2 focus:outline-ring",
+              needsMerchant
+                ? "border-warning/40 bg-warning/[0.04]"
+                : "border-border/70",
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                id="transaction-drawer-merchant-label"
+                className="text-sm font-semibold text-foreground"
+              >
+                Merchant
+              </div>
+              {needsMerchant ? (
+                <span className="text-xs text-warning">
+                  Required for review
+                </span>
+              ) : null}
+            </div>
+            <MerchantSuggestionButton
+              transaction={transaction}
+              disabled={pendingKind === "merchant"}
+              className="h-9 text-sm"
+              onApply={(merchantId) =>
+                mutations.updateMerchant({ id: transaction.id, merchantId })
+              }
+            />
+            <EntityPicker
+              kind="merchant"
+              value={transaction.merchant?.id ?? null}
+              onChange={(next) =>
+                mutations.updateMerchant({
+                  id: transaction.id,
+                  merchantId: next as string | null,
+                })
+              }
+              placeholder="Select merchant..."
+              className="min-h-11 w-full text-base sm:min-h-10 sm:text-sm"
+              allowClear
+              allowCreate
+              allowEdit
+              disabled={pendingKind === "merchant"}
+              onCreate={onCreateMerchant}
+              onEdit={onEditMerchant}
+              transactionDetails={transaction.transactionDetails}
+            />
+          </section>
+
+          <section
+            ref={categorySectionRef}
+            tabIndex={-1}
+            aria-labelledby="transaction-drawer-category-label"
+            className={cn(
+              "space-y-2 rounded-xl border p-4 focus:outline-2 focus:outline-offset-2 focus:outline-ring",
+              needsCategory
+                ? "border-warning/40 bg-warning/[0.04]"
+                : "border-border/70",
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                id="transaction-drawer-category-label"
+                className="text-sm font-semibold text-foreground"
+              >
+                Category
+              </div>
+              {needsCategory ? (
+                <span className="text-xs text-warning">
+                  Required for review
+                </span>
+              ) : null}
+            </div>
+            <CategorySuggestionButton
+              transaction={transaction}
+              disabled={pendingKind === "category"}
+              className="h-9 text-sm"
+              onApply={(categoryId) =>
+                mutations.updateCategory({ id: transaction.id, categoryId })
+              }
+            />
+            <EntityPicker
+              kind="category"
+              value={transaction.category?.id ?? null}
+              onChange={(next) =>
+                mutations.updateCategory({
+                  id: transaction.id,
+                  categoryId: next as string | null,
+                })
+              }
+              placeholder="Select category..."
+              className="min-h-11 w-full text-base sm:min-h-10 sm:text-sm"
+              allowClear
+              allowCreate
+              allowEdit
+              disabled={pendingKind === "category"}
+              onCreate={onCreateCategory}
+              onEdit={onEditCategory}
+              transactionDetails={transaction.transactionDetails}
+            />
           </section>
 
           <dl className="grid grid-cols-1 gap-4 rounded-xl border border-border/70 p-4 sm:grid-cols-2">
@@ -365,75 +766,11 @@ export function TransactionDetailDrawer({
               <dt className="text-xs font-medium text-muted-foreground">
                 Source description
               </dt>
-              <dd className="mt-1 text-sm text-foreground break-words [overflow-wrap:anywhere]">
+              <dd className="mt-1 text-sm break-words text-foreground [overflow-wrap:anywhere]">
                 {transaction.transactionDetails || "No source description"}
               </dd>
             </div>
           </dl>
-
-          <section className="space-y-1.5">
-            <div className="text-xs font-medium text-muted-foreground">
-              Merchant
-            </div>
-            <MerchantSuggestionButton
-              transaction={transaction}
-              disabled={pendingKind === "merchant"}
-              onApply={(merchantId) =>
-                mutations.updateMerchant({ id: transaction.id, merchantId })
-              }
-            />
-            <EntityPicker
-              kind="merchant"
-              value={transaction.merchant?.id ?? null}
-              onChange={(next) =>
-                mutations.updateMerchant({
-                  id: transaction.id,
-                  merchantId: next as string | null,
-                })
-              }
-              placeholder="Select merchant..."
-              className="w-full"
-              allowClear
-              allowCreate
-              allowEdit
-              disabled={pendingKind === "merchant"}
-              onCreate={onCreateMerchant}
-              onEdit={onEditMerchant}
-              transactionDetails={transaction.transactionDetails}
-            />
-          </section>
-
-          <section className="space-y-1.5">
-            <div className="text-xs font-medium text-muted-foreground">
-              Category
-            </div>
-            <CategorySuggestionButton
-              transaction={transaction}
-              disabled={pendingKind === "category"}
-              onApply={(categoryId) =>
-                mutations.updateCategory({ id: transaction.id, categoryId })
-              }
-            />
-            <EntityPicker
-              kind="category"
-              value={transaction.category?.id ?? null}
-              onChange={(next) =>
-                mutations.updateCategory({
-                  id: transaction.id,
-                  categoryId: next as string | null,
-                })
-              }
-              placeholder="Select category..."
-              className="w-full"
-              allowClear
-              allowCreate
-              allowEdit
-              disabled={pendingKind === "category"}
-              onCreate={onCreateCategory}
-              onEdit={onEditCategory}
-              transactionDetails={transaction.transactionDetails}
-            />
-          </section>
 
           <section className="space-y-1.5">
             <label
@@ -449,7 +786,7 @@ export function TransactionDetailDrawer({
               placeholder="Add notes..."
               aria-label="Transaction notes"
               className="min-h-24 resize-y bg-background/60 text-base sm:text-sm"
-              disabled={pendingKind === "notes"}
+              disabled={pendingKind === "notes" || isReviewBusy}
             />
             {dirty ? (
               <p className="text-xs text-muted-foreground">

@@ -172,7 +172,7 @@ function RouteComponent() {
   };
 
   const handleLensViewChange = (next: ViewSearch) => {
-    navigate({
+    return navigate({
       to: "/dashboard",
       search: (prev) => ({
         ...prev,

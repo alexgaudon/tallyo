@@ -160,6 +160,9 @@ interface TransactionRowProps {
   onMerchantClick?: (merchantId: string) => void;
   onCategoryClick?: (categoryId: string) => void;
   onOpenTransaction?: (transactionId: string) => void;
+  selected?: boolean;
+  onRowFocus?: (transactionId: string) => void;
+  onNavigateRow?: (transactionId: string, direction: 1 | -1) => void;
 }
 
 export const TransactionRow = memo(function TransactionRow({
@@ -176,6 +179,9 @@ export const TransactionRow = memo(function TransactionRow({
   onMerchantClick,
   onCategoryClick,
   onOpenTransaction,
+  selected = false,
+  onRowFocus,
+  onNavigateRow,
 }: TransactionRowProps) {
   const date = parseTransactionDate(transaction.date);
   const isUpcoming = isUpcomingTransaction(transaction.date);
@@ -248,7 +254,14 @@ export const TransactionRow = memo(function TransactionRow({
   };
 
   const handleRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
-    if (!onOpenTransaction || event.target !== event.currentTarget) return;
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!onNavigateRow) return;
+      event.preventDefault();
+      onNavigateRow(transaction.id, event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (!onOpenTransaction) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       onOpenTransaction(transaction.id);
@@ -263,10 +276,19 @@ export const TransactionRow = memo(function TransactionRow({
           ? `Open transaction details for ${merchantLabel || "transaction"}`
           : undefined
       }
+      aria-keyshortcuts={onOpenTransaction ? "Enter" : undefined}
+      selected={selected && !pendingKind}
       data-review-state={transaction.reviewed ? "reviewed" : "unreviewed"}
       tabIndex={onOpenTransaction ? 0 : undefined}
       onClick={onOpenTransaction ? handleRowClick : undefined}
-      onKeyDown={onOpenTransaction ? handleRowKeyDown : undefined}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) {
+          onRowFocus?.(transaction.id);
+        }
+      }}
+      onKeyDown={
+        onOpenTransaction || onNavigateRow ? handleRowKeyDown : undefined
+      }
       className={cn(
         "grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 @min-[60rem]:h-12 @min-[60rem]:items-center @min-[60rem]:gap-0 @min-[60rem]:px-0 @min-[60rem]:py-0 @min-[60rem]:[&>td]:py-1",
         !transaction.reviewed &&

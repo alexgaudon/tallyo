@@ -121,7 +121,9 @@ function sampleMutations() {
     updateMerchant: noop,
     updateCategory: noop,
     updateNotes: noop,
+    updateNotesAsync: noop,
     toggleReviewed: noop,
+    toggleReviewedAsync: noop,
     deleteTransaction: noop,
   };
 }
@@ -130,10 +132,12 @@ function renderDrawer({
   transactionOverrides = {},
   ledgerTransactions,
   pendingKind = null,
+  reviewNavigation,
 }: {
   transactionOverrides?: Record<string, unknown>;
   ledgerTransactions?: Record<string, unknown>[];
   pendingKind?: string | null;
+  reviewNavigation?: boolean;
 } = {}) {
   const transaction = sampleTransaction(transactionOverrides);
   const ledger = ledgerTransactions ?? [transaction];
@@ -145,6 +149,13 @@ function renderDrawer({
       ledgerTransactions: ledger as never,
       mutations: sampleMutations() as never,
       pendingKind: pendingKind as never,
+      reviewNavigation: reviewNavigation
+        ? {
+            resolveNextUnreviewed: async () => null,
+            advanceToTarget: async () => {},
+            finishReview: async () => "finished" as const,
+          }
+        : undefined,
       onOpenChange: () => {},
       onClose: () => {},
       onOpenTransaction: () => {},
@@ -276,5 +287,30 @@ describe("transaction detail drawer", () => {
       transactionOverrides: { flow: "transfer" },
     });
     expect(stripTags(markup)).toContain("Transfer");
+  });
+
+  it("emphasizes merchant, category and the Mark reviewed action for fast review", () => {
+    const markup = renderDrawer({
+      transactionOverrides: {
+        reviewed: false,
+        merchant: null,
+        category: null,
+      },
+      reviewNavigation: true,
+    });
+    const text = stripTags(markup);
+
+    expect(text.indexOf("Merchant")).toBeLessThan(
+      text.indexOf("Source description"),
+    );
+    expect(text.indexOf("Category")).toBeLessThan(
+      text.indexOf("Source description"),
+    );
+    expect(text.match(/Required for review/g)).toHaveLength(2);
+    expect(text).toContain("Mark as reviewed");
+    expect(markup).toContain('aria-keyshortcuts="R"');
+    expect(text).toContain("Next unreviewed");
+    expect(markup).toContain('aria-keyshortcuts="N"');
+    expect(text).toContain("R mark reviewed · N next unreviewed · Esc close");
   });
 });

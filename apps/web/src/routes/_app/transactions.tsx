@@ -69,14 +69,18 @@ function RouteComponent() {
     }
   }, [search.create, navigate]);
 
-  const handleViewChange = (next: ViewSearch) => {
-    navigate({
+  const handleViewChange = (
+    next: ViewSearch,
+    options?: { replace?: boolean },
+  ) => {
+    return navigate({
       to: "/transactions",
       search: (prev) => ({
         ...next,
         create: prev.create,
         transaction: prev.transaction,
       }),
+      replace: options?.replace ?? false,
     });
   };
 

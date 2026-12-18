@@ -103,6 +103,7 @@ export function TransactionsLens({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="motion-fade fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" />
           <DialogPrimitive.Content
+            data-slot="transactions-lens"
             aria-describedby={undefined}
             className={cn(
               "glass-strong motion-lens fixed inset-y-0 right-0 z-50 flex w-full max-w-[52rem] flex-col border-l border-glass-border shadow-glass-lg outline-hidden",
@@ -131,6 +132,7 @@ export function TransactionsLens({
       <DrawerPrimitive.Portal>
         <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
         <DrawerPrimitive.Content
+          data-slot="transactions-lens"
           // Fixed to the layout viewport (inset-0) rather than h-dvh: on iOS the
           // on-screen keyboard shrinks dvh, which collapsed the sheet to half
           // height whenever a field was focused.

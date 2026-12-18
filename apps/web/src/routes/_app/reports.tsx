@@ -20,6 +20,7 @@ import { EntityPickerProvider } from "@/components/ui/entity-picker-sheet";
 import { type PaginationInfo, Paginator } from "@/components/ui/paginator";
 import { Panel } from "@/components/ui/panel";
 import { useRecordDrawerUrl } from "@/hooks/use-record-drawer-url";
+import { useTransactionReviewNavigation } from "@/hooks/use-transaction-review-navigation";
 import {
   type LedgerTransaction,
   useTransactionMutations,
@@ -120,6 +121,25 @@ function RouteComponent() {
   const reviewing = search.review === "unreviewed";
   const viewKey = viewQueryOptions(search).queryKey;
   const summaryKey = viewSummaryQueryOptions(search).queryKey;
+  const reviewNavigation = useTransactionReviewNavigation({
+    view: search,
+    transactions,
+    pagination,
+    onViewChange: async (nextView, options) => {
+      await navigate({
+        to: "/reports",
+        search: (prev) => ({
+          ...prev,
+          ...nextView,
+          transaction: prev.transaction,
+        }),
+        replace: options?.replace ?? false,
+        resetScroll: false,
+      });
+    },
+    openRecord,
+    closeRecord,
+  });
 
   const refreshView = () => {
     queryClient.invalidateQueries({ queryKey: viewKey });
@@ -254,6 +274,7 @@ function RouteComponent() {
           mutations={mutations}
           pendingKind={selectedPendingKind}
           isLoading={isLoading}
+          reviewNavigation={reviewNavigation}
           onOpenChange={onTransactionDrawerOpenChange}
           onClose={closeRecord}
           onOpenTransaction={(transactionId) => openRecord(transactionId)}

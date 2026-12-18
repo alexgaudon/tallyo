@@ -211,7 +211,9 @@ describe("transaction ledger table", () => {
     expect(withDrawer).toContain(
       'aria-label="Open transaction details for Blue Bottle Coffee"',
     );
+    expect(withDrawer).toContain('aria-keyshortcuts="Enter"');
     expect(withDrawer).toContain("cursor-pointer");
+    expect(withDrawer).toContain("Use J and K to move between transactions");
   });
 
   it("keeps ordinary amounts neutral and reserves amber for review", () => {

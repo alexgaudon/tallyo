@@ -79,6 +79,7 @@ describe("transaction view controls", () => {
     const text = stripTags(markup);
 
     expect(markup).toContain('aria-label="Search transactions"');
+    expect(markup).toContain('aria-keyshortcuts="/"');
     expect(markup).toContain('aria-label="Start date"');
     expect(markup).toContain('aria-label="End date"');
     expect(markup).toContain('aria-label="Sort"');

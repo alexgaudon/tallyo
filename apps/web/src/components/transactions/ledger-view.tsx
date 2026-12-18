@@ -12,6 +12,7 @@ import { ViewControls } from "@/components/transactions/view-controls";
 import { type PaginationInfo, Paginator } from "@/components/ui/paginator";
 import { Panel } from "@/components/ui/panel";
 import { useRecordDrawerUrl } from "@/hooks/use-record-drawer-url";
+import { useTransactionReviewNavigation } from "@/hooks/use-transaction-review-navigation";
 import {
   type LedgerTransaction,
   useTransactionMutations,
@@ -30,7 +31,10 @@ export interface LedgerViewProps {
   /** The view to render. The parent owns where this state lives (URL or lens). */
   view: ViewSearch;
   /** Called with a complete next view whenever filters or pagination change. */
-  onViewChange: (next: ViewSearch) => void;
+  onViewChange: (
+    next: ViewSearch,
+    options?: { replace?: boolean },
+  ) => void | Promise<void>;
   /** Query scope; the ledger defaults to `"ledger"`. */
   scope?: ViewScope;
   /** Tighter vertical rhythm and padding, used by lenses. */
@@ -98,6 +102,15 @@ export function LedgerView({
 
   const reviewing = view.review === "unreviewed";
   const viewKey = viewQueryOptions(view, scope).queryKey;
+  const reviewNavigation = useTransactionReviewNavigation({
+    view,
+    scope,
+    transactions,
+    pagination,
+    onViewChange,
+    openRecord,
+    closeRecord,
+  });
 
   const refreshView = () => {
     queryClient.invalidateQueries({ queryKey: viewKey });
@@ -213,6 +226,7 @@ export function LedgerView({
         mutations={mutations}
         pendingKind={selectedPendingKind}
         isLoading={isLoading}
+        reviewNavigation={reviewNavigation}
         onOpenChange={onTransactionDrawerOpenChange}
         onClose={closeRecord}
         onOpenTransaction={(transactionId) => openRecord(transactionId)}
