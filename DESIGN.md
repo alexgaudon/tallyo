@@ -68,7 +68,10 @@ accent and border tokens. Loading and empty states keep the frame footprint.
 Align ledger and reports with the shared `pageContentWidth`. Keep server
 pagination and memoized rows; measure before considering virtualization.
 
-Review: checked the primitives review surface at 1440px and 390px. Desktop
-management rows measured 52–54px with columns aligned and the header sticky;
-the mobile layout reported no horizontal overflow. Row menus opened with Enter,
-listed their actions, closed on Escape and returned focus to the trigger.
+Review: checked the primitives review surface and the real `TransactionList` /
+`TransactionRow` ledger fixture in Chrome at 1440px and 390px. At desktop the
+ledger computed to table/table-row, rows measured 52px and every header cell
+box matched its data cell box; at mobile it computed to block/grid with no
+horizontal overflow and the amount stayed beside the date. Row menus opened
+with Enter, listed their actions, closed on Escape and returned focus to the
+trigger.

@@ -150,7 +150,7 @@ export function ManagementTableHeaderCell({
       data-slot="management-table-header-cell"
       aria-sort={sortable ? direction : undefined}
       className={cn(
-        "sticky top-0 z-20 h-10 border-b border-border bg-muted px-3 text-[11px] font-semibold tracking-[0.08em] uppercase",
+        "sticky top-0 z-20 h-10 border-b border-border bg-muted px-3 text-xs font-medium",
         align === "right" && "text-right",
         align === "center" && "text-center",
         className,
@@ -163,7 +163,7 @@ export function ManagementTableHeaderCell({
           onClick={onSort}
           aria-label={sortLabel}
           className={cn(
-            "inline-flex min-h-8 items-center gap-1 rounded-md px-1 -mx-1 text-inherit uppercase transition-soft hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            "inline-flex min-h-8 items-center gap-1 rounded-md px-1 -mx-1 text-inherit transition-soft hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             align === "right" && "justify-end",
           )}
         >
@@ -252,7 +252,7 @@ export function ManagementTableCell({
       {...props}
     >
       {label ? (
-        <span className="mb-0.5 block text-[10px] font-semibold tracking-[0.08em] uppercase text-muted-foreground lg:hidden">
+        <span className="mb-0.5 block text-[11px] font-medium text-muted-foreground lg:hidden">
           {label}
         </span>
       ) : null}

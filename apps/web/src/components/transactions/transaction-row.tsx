@@ -208,7 +208,6 @@ export const TransactionRow = memo(function TransactionRow({
   return (
     <ManagementTableRow
       accent={!transaction.reviewed}
-      selected={pendingKind !== null}
       aria-busy={pendingKind ? true : undefined}
       className="grid grid-cols-2 items-start gap-x-3 gap-y-1.5 px-3 py-2.5 lg:h-13 lg:items-center lg:gap-0 lg:px-0 lg:py-0 lg:[&>td]:py-1.5"
     >
@@ -239,21 +238,6 @@ export const TransactionRow = memo(function TransactionRow({
               Split
             </Badge>
           )}
-        </div>
-      </ManagementTableCell>
-
-      {/* Amount */}
-      <ManagementTableCell
-        label="Amount"
-        align="right"
-        className="col-start-2 row-start-1 lg:col-auto lg:row-auto"
-      >
-        <div className="flex justify-end">
-          <CurrencyAmount
-            amount={transaction.amount}
-            showColor
-            className="text-base font-semibold"
-          />
         </div>
       </ManagementTableCell>
 
@@ -428,6 +412,22 @@ export const TransactionRow = memo(function TransactionRow({
           className="h-11 w-full rounded-md border border-input bg-background/80 px-2 text-base transition-soft focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:cursor-not-allowed disabled:opacity-50 lg:h-9 lg:text-sm"
           disabled={pendingKind === "notes"}
         />
+      </ManagementTableCell>
+
+      {/* Amount — kept after Notes so DOM order matches the desktop header
+          order; mobile grid placement still pins it beside the date. */}
+      <ManagementTableCell
+        label="Amount"
+        align="right"
+        className="col-start-2 row-start-1 lg:col-auto lg:row-auto"
+      >
+        <div className="flex justify-end">
+          <CurrencyAmount
+            amount={transaction.amount}
+            showColor
+            className="text-base font-semibold"
+          />
+        </div>
       </ManagementTableCell>
 
       {/* Actions */}
