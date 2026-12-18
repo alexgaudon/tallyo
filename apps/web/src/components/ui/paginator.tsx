@@ -48,6 +48,8 @@ export function Paginator({
           variant="outline"
           size="default"
           className="h-11 w-11"
+          aria-label="Previous page"
+          title="Previous page"
           onClick={() => onPageChange(Math.max(1, pagination.page - 1))}
           disabled={pagination.page === 1 || isLoading}
         >
@@ -67,6 +69,8 @@ export function Paginator({
           variant="outline"
           size="default"
           className="h-11 w-11"
+          aria-label="Next page"
+          title="Next page"
           onClick={() =>
             onPageChange(Math.min(pagination.totalPages, pagination.page + 1))
           }
@@ -86,7 +90,7 @@ export function Paginator({
           }
           disabled={isLoading}
         >
-          <SelectTrigger className="h-9 w-[80px]">
+          <SelectTrigger aria-label="Page size" className="h-9 w-[80px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -105,6 +109,8 @@ export function Paginator({
           <Button
             variant="outline"
             size="sm"
+            aria-label="Previous page"
+            title="Previous page"
             onClick={() => onPageChange(Math.max(1, pagination.page - 1))}
             disabled={pagination.page === 1 || isLoading}
           >
@@ -116,6 +122,8 @@ export function Paginator({
           <Button
             variant="outline"
             size="sm"
+            aria-label="Next page"
+            title="Next page"
             onClick={() =>
               onPageChange(Math.min(pagination.totalPages, pagination.page + 1))
             }
@@ -131,7 +139,7 @@ export function Paginator({
           }
           disabled={isLoading}
         >
-          <SelectTrigger className="h-8 w-[70px]">
+          <SelectTrigger aria-label="Page size" className="h-8 w-[70px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

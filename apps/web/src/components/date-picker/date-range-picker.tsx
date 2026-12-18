@@ -206,7 +206,11 @@ export default function DateRangePicker({
             )}
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0 max-w-[100vw]" align="start">
+        <PopoverContent
+          className="w-auto p-0 max-w-[100vw]"
+          align="start"
+          aria-label="Choose date range"
+        >
           <div className="flex flex-row max-w-[100vw] overflow-auto">
             <Calendar
               autoFocus
@@ -259,6 +263,8 @@ export default function DateRangePicker({
         <Button
           variant="outline"
           className="flex-1 h-10 sm:h-10 sm:flex-none sm:w-10"
+          aria-label="Previous month"
+          title="Previous month"
           onClick={() => navigateMonth("prev")}
           disabled={!date?.from}
         >
@@ -267,6 +273,8 @@ export default function DateRangePicker({
         <Button
           variant="outline"
           className="flex-1 h-10 sm:h-10 sm:flex-none sm:w-10"
+          aria-label="Next month"
+          title="Next month"
           onClick={() => navigateMonth("next")}
           disabled={!date?.from}
         >

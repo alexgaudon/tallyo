@@ -119,6 +119,7 @@ export function SpendCalendar({ month }: { month: string }) {
                 disabled={cell.isFuture || cell.count === 0}
                 onClick={() => openDay(cell.date as string)}
                 title={cellTitle(cell)}
+                aria-label={cellTitle(cell)}
                 className={cn(
                   "relative aspect-square rounded-lg text-xs font-medium tabular-nums",
                   "flex items-center justify-center transition-transform",

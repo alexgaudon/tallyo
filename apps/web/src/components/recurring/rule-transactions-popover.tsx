@@ -89,7 +89,11 @@ export function RuleTransactionsPopover({
           <span aria-hidden="true" className="inline-block size-0" />
         </PopoverAnchor>
       )}
-      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
+      <PopoverContent
+        align="end"
+        aria-label={`Transactions matching ${rule.name}`}
+        className="w-80 max-w-[calc(100vw-1rem)] p-0"
+      >
         <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2">
           <span className="text-sm font-semibold text-foreground">
             {filterByMerchant ? rule.merchantName : rule.categoryName}{" "}
