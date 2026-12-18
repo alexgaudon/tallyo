@@ -16,7 +16,9 @@ import { orpc } from "@/utils/orpc";
  *
  * The query is range-independent (it is about the next N days, not the
  * selected canvas period), so it deliberately lives outside the canvas
- * overview key: changing the date range never refetches it.
+ * overview key: changing the date range never refetches it. The list caps at
+ * about three visible rows and scrolls internally so a busy horizon never
+ * stretches the left rail.
  */
 export function UpcomingPanel({ days }: { days: 7 | 14 | 30 }) {
   const { data, isLoading } = useQuery(
@@ -49,84 +51,87 @@ export function UpcomingPanel({ days }: { days: 7 | 14 | 30 }) {
   }
 
   return (
-    <div className="divide-y divide-border/40">
-      {items.map((item) => {
-        const date = parseISO(item.date);
-        const isOverdue = item.status === "overdue";
-        const isRecorded = item.status === "recorded";
-        const isIncome = item.amount > 0;
+    <div>
+      {/* The partial fourth row peeks out as the scroll affordance. */}
+      <div className="max-h-48 divide-y divide-border/40 overflow-y-auto overscroll-contain">
+        {items.map((item) => {
+          const date = parseISO(item.date);
+          const isOverdue = item.status === "overdue";
+          const isRecorded = item.status === "recorded";
+          const isIncome = item.amount > 0;
 
-        return (
-          <div
-            key={item.key}
-            className={cn(
-              "flex items-center gap-3 py-2.5 transition-soft",
-              isOverdue && "border-l-2 border-l-warning pl-2",
-              isRecorded && "opacity-60",
-            )}
-          >
-            {/* Date + countdown */}
-            <div className="w-20 shrink-0">
-              <div className="text-xs font-medium text-foreground">
-                {format(date, "MMM d")}
+          return (
+            <div
+              key={item.key}
+              className={cn(
+                "flex items-center gap-3 py-2.5 transition-soft",
+                isOverdue && "border-l-2 border-l-warning pl-2",
+                isRecorded && "opacity-60",
+              )}
+            >
+              {/* Date + countdown */}
+              <div className="w-20 shrink-0">
+                <div className="text-xs font-medium text-foreground">
+                  {format(date, "MMM d")}
+                </div>
+                <div
+                  className={cn(
+                    "text-[11px]",
+                    isOverdue ? "text-warning" : "text-muted-foreground",
+                  )}
+                >
+                  {occurrenceCountdown(item.date)}
+                </div>
               </div>
-              <div
-                className={cn(
-                  "text-[11px]",
-                  isOverdue
-                    ? "text-warning"
-                    : isRecorded
-                      ? "text-muted-foreground"
-                      : "text-muted-foreground",
-                )}
-              >
-                {occurrenceCountdown(item.date)}
+
+              {/* Name + cadence */}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  {isOverdue ? (
+                    <AlertTriangleIcon className="size-3.5 shrink-0 text-warning" />
+                  ) : isRecorded ? (
+                    <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                  ) : (
+                    <RepeatIcon
+                      className={cn(
+                        "size-3.5 shrink-0",
+                        isIncome ? "text-income" : "text-muted-foreground",
+                      )}
+                    />
+                  )}
+                  <span className="truncate text-sm text-foreground/90">
+                    {item.name}
+                    {item.isAmountEstimated ? (
+                      <span className="ml-0.5 text-muted-foreground">≈</span>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {cadenceLabel(item.unit, item.interval)}
+                  {isOverdue ? " · expected, not seen yet" : ""}
+                  {isRecorded ? " · recorded" : ""}
+                </div>
               </div>
+
+              {/* Amount */}
+              <CurrencyAmount
+                amount={item.amount}
+                showColor
+                className="text-sm font-semibold"
+              />
             </div>
+          );
+        })}
+      </div>
 
-            {/* Name + cadence */}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                {isOverdue ? (
-                  <AlertTriangleIcon className="size-3.5 shrink-0 text-warning" />
-                ) : isRecorded ? (
-                  <CheckIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                ) : (
-                  <RepeatIcon
-                    className={cn(
-                      "size-3.5 shrink-0",
-                      isIncome ? "text-income" : "text-muted-foreground",
-                    )}
-                  />
-                )}
-                <span className="truncate text-sm text-foreground/90">
-                  {item.name}
-                  {item.isAmountEstimated ? (
-                    <span className="ml-0.5 text-muted-foreground">≈</span>
-                  ) : null}
-                </span>
-              </div>
-              <div className="truncate text-[11px] text-muted-foreground">
-                {cadenceLabel(item.unit, item.interval)}
-                {isOverdue ? " · expected, not seen yet" : ""}
-                {isRecorded ? " · recorded" : ""}
-              </div>
-            </div>
-
-            {/* Amount */}
-            <CurrencyAmount
-              amount={item.amount}
-              showColor
-              className="text-sm font-semibold"
-            />
-          </div>
-        );
-      })}
-
-      <div className="pt-3">
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/40 pt-3">
+        <span className="text-xs whitespace-nowrap text-muted-foreground">
+          {items.length} in the next {days} days
+        </span>
         <Link
           to="/recurring"
-          className="text-xs text-muted-foreground underline-offset-4 transition-soft hover:text-foreground hover:underline"
+          aria-label="Manage recurring rules"
+          className="text-xs whitespace-nowrap text-muted-foreground underline-offset-4 transition-soft hover:text-foreground hover:underline"
         >
           Manage recurring rules →
         </Link>
