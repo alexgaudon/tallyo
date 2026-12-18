@@ -33,7 +33,8 @@ export function CreateMerchantDialog({
         <DialogHeader>
           <DialogTitle>Create New Merchant</DialogTitle>
           <DialogDescription>
-            Create a new merchant with optional keywords and category.
+            Create a new merchant with optional matching aliases and a default
+            category.
           </DialogDescription>
         </DialogHeader>
         <MerchantForm

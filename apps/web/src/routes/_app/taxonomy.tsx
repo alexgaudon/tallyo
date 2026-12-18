@@ -1,67 +1,29 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { format } from "date-fns";
-import type { LucideIcon } from "lucide-react";
-import * as LucideIcons from "lucide-react";
-import {
-  EyeOffIcon,
-  FolderIcon,
-  GitMergeIcon,
-  PencilIcon,
-  PlusIcon,
-  SearchIcon,
-  StoreIcon,
-  Trash2Icon,
-  ZapIcon,
-} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { CategoryTreeTable } from "@/components/categories/category-tree-table";
 import { CreateCategoryDialog } from "@/components/categories/create-category-dialog";
 import { EditCategoryDialog } from "@/components/categories/edit-category-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { CreateMerchantDialog } from "@/components/merchants/create-merchant-dialog";
 import { EditMerchantDialog } from "@/components/merchants/edit-merchant-dialog";
+import { MerchantDetailDrawer } from "@/components/merchants/merchant-detail-drawer";
+import { MerchantTable } from "@/components/merchants/merchant-table";
 import { MergeMerchantForm } from "@/components/merchants/merge-merchant-form";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+  TaxonomyTabs,
+  type TaxonomyTab,
+} from "@/components/taxonomy/taxonomy-tabs";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
-import { Panel } from "@/components/ui/panel";
 import { useSession } from "@/lib/auth-client";
-import { cn, formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
+import { DEFAULT_MERCHANT_SORT, type MerchantSort } from "@/lib/taxonomy";
 import { orpc, queryClient } from "@/utils/orpc";
-
-type Merchant = Awaited<
-  ReturnType<typeof orpc.merchants.getUserMerchants.call>
->[number];
-type Category = Awaited<
-  ReturnType<typeof orpc.categories.getUserCategories.call>
->["categories"][number];
-type MerchantUsage = Awaited<
-  ReturnType<typeof orpc.merchants.getMerchantUsage.call>
->[number];
-type CategoryUsage = Awaited<
-  ReturnType<typeof orpc.categories.getCategoryUsage.call>
->[number];
-
-type TaxonomyTab = "merchants" | "categories";
 
 export const Route = createFileRoute("/_app/taxonomy")({
   component: RouteComponent,
@@ -79,231 +41,18 @@ export const Route = createFileRoute("/_app/taxonomy")({
       queryClient.ensureQueryData(
         orpc.categories.getCategoryUsage.queryOptions(),
       ),
+      queryClient.ensureQueryData(orpc.recurring.list.queryOptions()),
     ]),
 });
-
-function formatLastUsed(value: string | null) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return format(date, "MMM d, yyyy");
-}
-
-function usageSummary(
-  count: number,
-  totalAmount: number,
-  lastTransactionDate: string | null,
-  isPrivacyMode: boolean,
-) {
-  if (count === 0) return "No activity yet";
-  const parts = [
-    `${count} ${count === 1 ? "transaction" : "transactions"}`,
-    formatValueWithPrivacy(formatCurrency(totalAmount), isPrivacyMode),
-  ];
-  const lastUsed = formatLastUsed(lastTransactionDate);
-  if (lastUsed) parts.push(`last ${lastUsed}`);
-  return parts.join(" · ");
-}
-
-function DeleteEntityButton({
-  label,
-  onConfirm,
-}: {
-  label: string;
-  onConfirm: () => Promise<void>;
-}) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-destructive"
-          aria-label={`Delete ${label}`}
-        >
-          <Trash2Icon className="h-4 w-4" />
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete {label}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This action cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => onConfirm()}>
-            Delete
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-function MerchantRow({
-  merchant,
-  usage,
-  isPrivacyMode,
-  isApplying,
-  onApply,
-  onEdit,
-  onMerge,
-  onDelete,
-}: {
-  merchant: Merchant;
-  usage?: MerchantUsage;
-  isPrivacyMode: boolean;
-  isApplying: boolean;
-  onApply: () => void;
-  onEdit: () => void;
-  onMerge: () => void;
-  onDelete: () => Promise<void>;
-}) {
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <StoreIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="truncate font-medium">{merchant.name}</span>
-        </div>
-        <p className="mt-0.5 pl-6 text-xs text-muted-foreground">
-          {usage
-            ? usageSummary(
-                usage.transactionCount,
-                usage.totalAmount,
-                usage.lastTransactionDate,
-                isPrivacyMode,
-              )
-            : "No activity yet"}
-        </p>
-        {merchant.recommendedCategory ? (
-          <p className="pl-6 text-xs text-muted-foreground">
-            Recommended: {merchant.recommendedCategory.name}
-          </p>
-        ) : null}
-        {merchant.keywords && merchant.keywords.length > 0 ? (
-          <div className="mt-1 flex flex-wrap gap-1 pl-6">
-            {merchant.keywords.map((keyword) => (
-              <Badge key={keyword.id} variant="outline" className="text-[10px]">
-                {keyword.keyword}
-              </Badge>
-            ))}
-          </div>
-        ) : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-primary"
-          onClick={onApply}
-          disabled={isApplying}
-          aria-label={`Apply ${merchant.name} to matching transactions`}
-        >
-          <ZapIcon className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          onClick={onEdit}
-          aria-label={`Edit ${merchant.name}`}
-        >
-          <PencilIcon className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          onClick={onMerge}
-          aria-label={`Merge ${merchant.name}`}
-        >
-          <GitMergeIcon className="h-4 w-4" />
-        </Button>
-        <DeleteEntityButton label={merchant.name} onConfirm={onDelete} />
-      </div>
-    </div>
-  );
-}
-
-function CategoryRow({
-  category,
-  usage,
-  isPrivacyMode,
-  onEdit,
-  onDelete,
-}: {
-  category: Category;
-  usage?: CategoryUsage;
-  isPrivacyMode: boolean;
-  onEdit: () => void;
-  onDelete: () => Promise<void>;
-}) {
-  const Icon = category.icon
-    ? (LucideIcons[category.icon as keyof typeof LucideIcons] as LucideIcon)
-    : FolderIcon;
-
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <Icon
-            className={cn(
-              "h-4 w-4 shrink-0 text-muted-foreground",
-              category.treatAsIncome && "text-income",
-            )}
-          />
-          <span className="truncate font-medium">
-            {category.parentCategory
-              ? `${category.parentCategory.name} → ${category.name}`
-              : category.name}
-          </span>
-          {category.treatAsIncome ? (
-            <Badge variant="success" className="text-[10px]">
-              Income
-            </Badge>
-          ) : null}
-          {category.hideFromInsights ? (
-            <Badge variant="outline" className="text-[10px]">
-              <EyeOffIcon className="h-3 w-3" />
-              Hidden
-            </Badge>
-          ) : null}
-        </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {usage
-            ? usageSummary(
-                usage.transactionCount,
-                usage.totalAmount,
-                usage.lastTransactionDate,
-                isPrivacyMode,
-              )
-            : "No activity yet"}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
-          onClick={onEdit}
-          aria-label={`Edit ${category.name}`}
-        >
-          <PencilIcon className="h-4 w-4" />
-        </Button>
-        <DeleteEntityButton label={category.name} onConfirm={onDelete} />
-      </div>
-    </div>
-  );
-}
 
 function RouteComponent() {
   const { data: session } = useSession();
   const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
   const [tab, setTab] = useState<TaxonomyTab>("merchants");
   const [searchQuery, setSearchQuery] = useState("");
+  const [merchantSort, setMerchantSort] = useState<MerchantSort>(
+    DEFAULT_MERCHANT_SORT,
+  );
 
   const { data: merchantsData, isLoading: merchantsLoading } = useQuery(
     orpc.merchants.getUserMerchants.queryOptions(),
@@ -317,15 +66,22 @@ function RouteComponent() {
   const { data: categoryUsageData } = useQuery(
     orpc.categories.getCategoryUsage.queryOptions(),
   );
+  const { data: recurringData } = useQuery(orpc.recurring.list.queryOptions());
 
   const [createMerchantOpen, setCreateMerchantOpen] = useState(false);
   const [editMerchantId, setEditMerchantId] = useState<string | null>(null);
   const [mergeMerchantId, setMergeMerchantId] = useState<string | null>(null);
+  const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(
+    null,
+  );
   const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
   const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
 
-  const merchants = merchantsData ?? [];
-  const categories = categoriesData?.categories ?? [];
+  const merchants = useMemo(() => merchantsData ?? [], [merchantsData]);
+  const categories = useMemo(
+    () => categoriesData?.categories ?? [],
+    [categoriesData],
+  );
 
   const merchantUsageById = useMemo(
     () =>
@@ -392,45 +148,38 @@ function RouteComponent() {
     }
   };
 
-  const filteredMerchants = useMemo(() => {
-    if (!searchQuery.trim()) return merchants;
-    const query = searchQuery.toLowerCase().trim();
-    return merchants.filter((merchant) => {
-      if (merchant.name.toLowerCase().includes(query)) return true;
-      if (
-        merchant.keywords?.some((keyword) =>
-          keyword.keyword.toLowerCase().includes(query),
-        )
-      ) {
-        return true;
-      }
-      if (merchant.recommendedCategory?.name.toLowerCase().includes(query)) {
-        return true;
-      }
-      return false;
-    });
-  }, [merchants, searchQuery]);
+  const handleDeleteMerchant = async (merchantId: string) => {
+    try {
+      const result = await deleteMerchant({ id: merchantId });
+      toast.success(result.message);
+      setSelectedMerchantId((current) =>
+        current === merchantId ? null : current,
+      );
+    } catch (error) {
+      toast.error(
+        `Failed to delete merchant: ${
+          error instanceof Error ? error.message : "Unknown error"
+        }`,
+      );
+    }
+  };
 
-  const filteredCategories = useMemo(() => {
-    if (!searchQuery.trim()) return categories;
-    const query = searchQuery.toLowerCase().trim();
-    const matchingIds = new Set<string>();
-    for (const category of categories) {
-      if (
-        category.name.toLowerCase().includes(query) ||
-        category.icon?.toLowerCase().includes(query)
-      ) {
-        matchingIds.add(category.id);
-      }
+  const handleDeleteCategory = async (categoryId: string) => {
+    try {
+      await deleteCategory({ id: categoryId });
+      toast.success("Category deleted");
+    } catch (error) {
+      toast.error(
+        `Failed to delete category: ${
+          error instanceof Error ? error.message : "Unknown error"
+        }`,
+      );
     }
-    const resultIds = new Set<string>(matchingIds);
-    for (const category of categories) {
-      if (category.parentCategory && matchingIds.has(category.id)) {
-        resultIds.add(category.parentCategory.id);
-      }
-    }
-    return categories.filter((category) => resultIds.has(category.id));
-  }, [categories, searchQuery]);
+  };
+
+  const selectedMerchant = selectedMerchantId
+    ? (merchants.find((merchant) => merchant.id === selectedMerchantId) ?? null)
+    : null;
 
   const mergeMerchant = mergeMerchantId
     ? (merchants.find((merchant) => merchant.id === mergeMerchantId) ?? null)
@@ -440,155 +189,81 @@ function RouteComponent() {
     <div className="min-h-full">
       <PageHeader title="Taxonomy" />
 
-      <div className="mx-auto max-w-screen-2xl space-y-6 px-4 py-8 lg:px-8">
-        <Panel dense>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative min-w-0 flex-1">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search merchants or categories..."
-                className="pl-9"
-                aria-label="Search taxonomy"
-              />
-            </div>
-            <div className="grid w-full grid-cols-2 rounded-lg border border-border bg-muted/50 p-0.5 sm:inline-flex sm:w-auto sm:shrink-0">
-              {(["merchants", "categories"] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => setTab(option)}
-                  aria-pressed={tab === option}
-                  className={cn(
-                    "flex-1 rounded-md px-3 py-1.5 text-center text-xs font-medium capitalize transition-colors",
-                    tab === option
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {option} (
-                  {option === "merchants"
-                    ? merchants.length
-                    : categories.length}
-                  )
-                </button>
-              ))}
-            </div>
-          </div>
-        </Panel>
+      <div className="mx-auto max-w-screen-2xl space-y-4 px-4 py-8 lg:px-8">
+        <TaxonomyTabs
+          activeTab={tab}
+          onTabChange={setTab}
+          merchantCount={merchants.length}
+          categoryCount={categories.length}
+        />
 
         {tab === "merchants" ? (
-          <Panel
-            title="Merchants"
-            description={`${filteredMerchants.length} of ${merchants.length} merchants`}
-            actions={
-              <>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={handleApplyAllMerchants}
-                  disabled={
-                    isApplyingAll || merchantsLoading || merchants.length === 0
-                  }
-                >
-                  <ZapIcon className="mr-1.5 h-4 w-4" />
-                  Apply all
-                </Button>
-                <Button size="sm" onClick={() => setCreateMerchantOpen(true)}>
-                  <PlusIcon className="mr-1.5 h-4 w-4" />
-                  New
-                </Button>
-              </>
-            }
-          >
-            {merchantsLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading merchants...
-              </p>
-            ) : filteredMerchants.length === 0 ? (
-              <EmptyState
-                compact
-                bordered={false}
-                icon={<StoreIcon className="h-10 w-10 text-muted-foreground" />}
-                title="No merchants found"
-                description={
-                  searchQuery.trim()
-                    ? "Try a different search term."
-                    : "Create your first merchant to get started."
-                }
-              />
-            ) : (
-              <div className="space-y-2">
-                {filteredMerchants.map((merchant) => (
-                  <MerchantRow
-                    key={merchant.id}
-                    merchant={merchant}
-                    usage={merchantUsageById.get(merchant.id)}
-                    isPrivacyMode={isPrivacyMode}
-                    isApplying={isApplyingMerchant}
-                    onApply={() => handleApplyMerchant(merchant.id)}
-                    onEdit={() => setEditMerchantId(merchant.id)}
-                    onMerge={() => setMergeMerchantId(merchant.id)}
-                    onDelete={async () => {
-                      const result = await deleteMerchant({
-                        id: merchant.id,
-                      });
-                      toast.success(result.message);
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </Panel>
+          <MerchantTable
+            merchants={merchants}
+            usageById={merchantUsageById}
+            isPrivacyMode={isPrivacyMode}
+            isLoading={merchantsLoading}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            sort={merchantSort}
+            onSortChange={setMerchantSort}
+            isApplyingMerchant={isApplyingMerchant}
+            isApplyingAll={isApplyingAll}
+            onApplyMerchant={handleApplyMerchant}
+            onApplyAll={handleApplyAllMerchants}
+            onEditMerchant={setEditMerchantId}
+            onMergeMerchant={setMergeMerchantId}
+            onDeleteMerchant={(merchantId) => {
+              void handleDeleteMerchant(merchantId);
+            }}
+            onViewMerchant={setSelectedMerchantId}
+            onCreateMerchant={() => setCreateMerchantOpen(true)}
+          />
         ) : (
-          <Panel
-            title="Categories"
-            description={`${filteredCategories.length} of ${categories.length} categories`}
-            actions={
-              <Button size="sm" onClick={() => setCreateCategoryOpen(true)}>
-                <PlusIcon className="mr-1.5 h-4 w-4" />
-                New
-              </Button>
-            }
-          >
-            {categoriesLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading categories...
-              </p>
-            ) : filteredCategories.length === 0 ? (
-              <EmptyState
-                compact
-                bordered={false}
-                icon={
-                  <FolderIcon className="h-10 w-10 text-muted-foreground" />
-                }
-                title="No categories found"
-                description={
-                  searchQuery.trim()
-                    ? "Try a different search term."
-                    : "Create your first category to get started."
-                }
-              />
-            ) : (
-              <div className="space-y-2">
-                {filteredCategories.map((category) => (
-                  <CategoryRow
-                    key={category.id}
-                    category={category}
-                    usage={categoryUsageById.get(category.id)}
-                    isPrivacyMode={isPrivacyMode}
-                    onEdit={() => setEditCategoryId(category.id)}
-                    onDelete={async () => {
-                      await deleteCategory({ id: category.id });
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </Panel>
+          <CategoryTreeTable
+            categories={categories}
+            usageById={categoryUsageById}
+            isPrivacyMode={isPrivacyMode}
+            isLoading={categoriesLoading}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            onEditCategory={setEditCategoryId}
+            onDeleteCategory={(categoryId) => {
+              void handleDeleteCategory(categoryId);
+            }}
+            onCreateCategory={() => setCreateCategoryOpen(true)}
+          />
         )}
       </div>
+
+      <MerchantDetailDrawer
+        merchant={selectedMerchant}
+        usage={
+          selectedMerchant
+            ? merchantUsageById.get(selectedMerchant.id)
+            : undefined
+        }
+        recurringRules={recurringData?.rules ?? []}
+        isPrivacyMode={isPrivacyMode}
+        isApplying={isApplyingMerchant}
+        onOpenChange={(open) => {
+          if (!open) setSelectedMerchantId(null);
+        }}
+        onApply={(merchantId) => {
+          void handleApplyMerchant(merchantId);
+        }}
+        onEdit={(merchantId) => {
+          setSelectedMerchantId(null);
+          setEditMerchantId(merchantId);
+        }}
+        onMerge={(merchantId) => {
+          setSelectedMerchantId(null);
+          setMergeMerchantId(merchantId);
+        }}
+        onDelete={(merchantId) => {
+          void handleDeleteMerchant(merchantId);
+        }}
+      />
 
       <CreateMerchantDialog
         open={createMerchantOpen}
