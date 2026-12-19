@@ -273,6 +273,10 @@ export function nextOccurrence(
  * of expense-rule amounts with an occurrence in `(today, end of month]`, plus
  * the occurrence count. Income rules are ignored (the projection is about
  * spend). Rules without any occurrence left this month contribute nothing.
+ *
+ * When `transactions` is supplied, a future occurrence covered by an already
+ * recorded merchant transaction dated on/before today is skipped so the same
+ * bill is not counted in both month-to-date actuals and committed remaining.
  */
 export function computeCommittedRecurring(
   rules: Array<
@@ -283,12 +287,14 @@ export function computeCommittedRecurring(
     }
   >,
   today: Date = new Date(),
+  transactions: ReadonlyArray<UpcomingTransactionMatch> = [],
 ): { committedRemaining: number; occurrenceCount: number } {
   const from = toDay(today);
   const end = format(
     new Date(today.getFullYear(), today.getMonth() + 1, 0),
     "yyyy-MM-dd",
   );
+  const usedTransactionIds = new Set<string>();
 
   let committedRemaining = 0;
   let occurrenceCount = 0;
@@ -299,14 +305,41 @@ export function computeCommittedRecurring(
     for (const occurrence of occurrences) {
       // Occurrences today are already in month-to-date actuals; only future
       // ones are still "committed" spend.
-      if (occurrence.date > from) {
-        committedRemaining += Math.abs(rule.amount);
-        occurrenceCount += 1;
+      if (occurrence.date <= from) continue;
+
+      if (rule.merchantId) {
+        const alreadyRecorded = transactions.find(
+          (row) =>
+            !usedTransactionIds.has(row.id) &&
+            row.merchantId === rule.merchantId &&
+            row.date <= from &&
+            Math.abs(dayDiff(row.date, occurrence.date)) <= RECORDED_MATCH_DAYS,
+        );
+        if (alreadyRecorded) {
+          usedTransactionIds.add(alreadyRecorded.id);
+          continue;
+        }
       }
+
+      committedRemaining += Math.abs(rule.amount);
+      occurrenceCount += 1;
     }
   }
 
   return { committedRemaining, occurrenceCount };
+}
+
+/** Transaction dates that could match a future committed occurrence near `today`. */
+export function committedMatchRange(today: Date = new Date()): {
+  from: string;
+  to: string;
+} {
+  const start = new Date(today.getFullYear(), today.getMonth(), 1);
+  const end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+  return {
+    from: toDay(addDays(start, -RECORDED_MATCH_DAYS)),
+    to: toDay(addDays(end, RECORDED_MATCH_DAYS)),
+  };
 }
 
 /**

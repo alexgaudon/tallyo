@@ -58,6 +58,7 @@ const ROW_GAP = 4;
 export function layoutIncomeFlow<T extends { amount: number }>(
   destinations: T[],
   totalFlow: number,
+  sourceIncome: number = totalFlow,
 ) {
   const bands = destinations.map((destination) => {
     const width =
@@ -82,5 +83,20 @@ export function layoutIncomeFlow<T extends { amount: number }>(
     rowY += band.rowHeight + ROW_GAP;
     return { ...band, path };
   });
-  return { height, rows };
+  const safeTotal = Math.max(0, totalFlow);
+  const safeIncome = Math.min(safeTotal, Math.max(0, sourceIncome));
+  return {
+    height,
+    rows,
+    source: {
+      incomeHeight:
+        safeTotal > 0
+          ? (safeIncome / safeTotal) * FLOW_SOURCE_HEIGHT
+          : FLOW_SOURCE_HEIGHT,
+      shortfallHeight:
+        safeTotal > 0
+          ? ((safeTotal - safeIncome) / safeTotal) * FLOW_SOURCE_HEIGHT
+          : 0,
+    },
+  };
 }

@@ -23,7 +23,10 @@ import {
 import { z } from "zod";
 import { db } from "@/db";
 import { category, merchant, recurringRule, transaction } from "@/db/schema";
-import { computeCommittedRecurring } from "@/lib/recurring";
+import {
+  committedMatchRange,
+  computeCommittedRecurring,
+} from "@/lib/recurring";
 import {
   buildTransactionWhere,
   effectiveSideExpression,
@@ -31,6 +34,13 @@ import {
   transactionViewFilterSchema,
 } from "@/lib/transaction-view";
 import { protectedProcedure } from "../lib/orpc";
+import {
+  formatCalendarDate,
+  inclusiveCalendarDays,
+  monthKeyOf,
+  parseCalendarDate,
+  previousCalendarRange,
+} from "@/lib/calendar-date";
 
 const dateRangeSchema = z.object({
   from: z
@@ -89,74 +99,123 @@ function getSameMonthDayWindow(
   return { fromDay: fromD, toDay: toD };
 }
 
-/** Month-end expense forecast derived from the month-to-date pace. */
+/** Month-end expense forecast derived from the month-to-date snapshot. */
 export interface MonthProjection {
-  /** Projected full-month expenses at the current daily pace, in cents. */
+  /** Projected full-month expenses, in cents. */
   projectedExpense: number;
+  /** Actual month-to-date expenses, in cents. */
+  actualExpense: number;
+  /** projectedExpense - actualExpense, in cents. */
+  projectedRemaining: number;
   /** Average daily expense for the elapsed part of the month, in cents. */
   dailyPace: number;
-  /** All-time average monthly expenses, in cents. */
+  /** Average monthly expenses over completed months, in cents. */
   avgMonthlyExpense: number;
+  /** Number of completed months contributing to avgMonthlyExpense. */
+  benchmarkMonths: number;
   /** Days of the month elapsed so far, inclusive. */
   daysElapsed: number;
   /** Total days in the month. */
   daysInMonth: number;
+  /** Days still to come after today. */
+  daysRemaining: number;
   /**
-   * Known recurring expenses still due this month, in cents. Present only when
-   * the user has active recurring rules; `projectedExpense` already includes
-   * it, so the UI can break the forecast down as "pace + committed".
+   * Known recurring expenses still due this month, in cents. Used as a floor
+   * against the generalized pace so commitments are not counted twice.
    */
   committedRemaining?: number;
   /** How many recurring occurrences make up `committedRemaining`. */
   committedCount?: number;
 }
 
+export interface MonthProjectionInput {
+  dateRange: StatsDateRange;
+  /** Actual expenses recorded in the selected month-to-date range. */
+  actualExpense: number;
+  /** Average monthly expenses across completed months only. */
+  avgMonthlyExpense: number;
+  benchmarkMonths?: number;
+  committedRemaining?: number;
+  committedCount?: number;
+  today?: Date;
+}
+
 /**
  * Extends the month-to-date snapshot into a forecast: the daily expense pace
- * carried over the rest of the month. Only meaningful for the dashboard's
- * default range — the current calendar month up to today — so every other
- * shape returns null and the UI hides the row.
+ * carried over the remaining days, floored by known recurring commitments so
+ * those are not added on top of a pace that already expects spending.
+ * Only meaningful for the dashboard's default range — the current calendar
+ * month up to today — so every other shape returns null.
  */
-export function computeMonthProjection(
-  dateRange: StatsDateRange,
-  avgDailyExpense: number,
-  avgExpenseAmountPerMonth: number,
+export function computeMonthProjection({
+  dateRange,
+  actualExpense,
+  avgMonthlyExpense,
+  benchmarkMonths = 0,
+  committedRemaining = 0,
+  committedCount = 0,
   today = new Date(),
-): MonthProjection | null {
+}: MonthProjectionInput): MonthProjection | null {
   if (!dateRange.from || !dateRange.to) return null;
-  if (dateRange.from !== format(startOfMonth(today), "yyyy-MM-dd")) return null;
-  if (dateRange.to !== format(today, "yyyy-MM-dd")) return null;
+  if (dateRange.from !== formatCalendarDate(startOfMonth(today))) return null;
+  if (dateRange.to !== formatCalendarDate(today)) return null;
 
-  const projectedExpense = Math.round(avgDailyExpense * getDaysInMonth(today));
+  const daysInMonth = getDaysInMonth(today);
+  const daysElapsed = today.getDate();
+  const daysRemaining = Math.max(0, daysInMonth - daysElapsed);
+  const paceRemaining = Math.round(
+    (actualExpense / daysElapsed) * daysRemaining,
+  );
+  const committedFloor = Math.max(0, Math.round(committedRemaining));
+  const remainingProjection = Math.max(paceRemaining, committedFloor);
+  const projectedExpense = Math.round(actualExpense) + remainingProjection;
+
   // Nothing spent yet and no history either: there is no story to tell.
-  if (projectedExpense === 0 && avgExpenseAmountPerMonth === 0) return null;
+  if (projectedExpense === 0 && avgMonthlyExpense === 0) return null;
 
   return {
     projectedExpense,
-    dailyPace: Math.round(avgDailyExpense),
-    avgMonthlyExpense: Math.round(avgExpenseAmountPerMonth),
-    daysElapsed: today.getDate(),
-    daysInMonth: getDaysInMonth(today),
+    actualExpense: Math.round(actualExpense),
+    projectedRemaining: remainingProjection,
+    dailyPace: Math.round(actualExpense / daysElapsed),
+    avgMonthlyExpense: Math.round(avgMonthlyExpense),
+    benchmarkMonths,
+    daysElapsed,
+    daysInMonth,
+    daysRemaining,
+    ...(committedFloor > 0
+      ? { committedRemaining: committedFloor, committedCount }
+      : {}),
   };
 }
 
-/** Average income/expense/transaction count for day-fromDay-to-day-toDay across all months. */
+/** Average income/expense/transaction count for day-fromDay-to-day-toDay across completed months. */
 async function getWindowAverages(
   userId: string,
   fromDay: number,
   toDay: number,
+  options: { excludeMonth?: string; today?: Date } = {},
 ): Promise<{
   avgIncome: number;
   avgExpense: number;
   avgTxCount: number;
 } | null> {
+  const today = options.today ?? new Date();
   const dayGte = sql`EXTRACT(DAY FROM ${transaction.date}) >= ${fromDay}`;
   const dayLte = sql`EXTRACT(DAY FROM ${transaction.date}) <= ${toDay}`;
   const baseWhere = and(
     eq(transaction.userId, userId),
     eq(transaction.reviewed, true),
+    eq(transaction.excludedFromInsights, false),
+    sql`(${transaction.flow} IS NULL OR ${transaction.flow} <> 'transfer')`,
+    lte(transaction.date, formatCalendarDate(today)),
     dayGte,
     dayLte,
+    ...(options.excludeMonth
+      ? [
+          sql`TO_CHAR(${transaction.date}, 'YYYY-MM') <> ${options.excludeMonth}`,
+        ]
+      : []),
   );
 
   const [sideRows, txRows] = await Promise.all([
@@ -177,7 +236,8 @@ async function getWindowAverages(
     db
       .select({ cnt: count() })
       .from(transaction)
-      .where(baseWhere)
+      .innerJoin(category, eq(transaction.categoryId, category.id))
+      .where(and(baseWhere, eq(category.hideFromInsights, false)))
       .groupBy(
         sql`EXTRACT(YEAR FROM ${transaction.date})`,
         sql`EXTRACT(MONTH FROM ${transaction.date})`,
@@ -221,6 +281,7 @@ async function getWindowAverages(
 async function computeStats(
   userId: string,
   filter: TransactionViewFilter,
+  today = new Date(),
 ): Promise<{
   stats: {
     totalTransactions: number;
@@ -230,6 +291,7 @@ async function computeStats(
     avgExpenseTransactionsPerMonth: number;
     avgIncomeAmountPerMonth: number;
     avgExpenseAmountPerMonth: number;
+    completedExpenseMonths: number;
     periodLengthInDays: number;
     avgDailyExpense: number;
     avgExpensePerTransaction: number;
@@ -241,25 +303,17 @@ async function computeStats(
 }> {
   const dateRange = filter.range ?? {};
   const viewWhere = buildTransactionWhere(userId, filter);
+  const currentMonth = monthKeyOf(today);
 
   // One grouped query over all time feeds every monthly average; one ranged
   // aggregate feeds every period total; plus a plain count. Conditional
   // FILTER aggregates replace nine near-identical scans.
   //
-  // The count query deliberately stays joinless and unfiltered by review state
-  // (it counts every transaction in range), and the period aggregate keeps its
-  // INNER JOIN on category so uncategorized rows never enter the money totals.
+  // The count query uses the same insights/reviewed where clause as the
+  // aggregates, and the period aggregate keeps its INNER JOIN on category so
+  // uncategorized rows never enter the money totals.
   const [transactionCount, periodAgg, monthRows] = await Promise.all([
-    db
-      .select({ count: count() })
-      .from(transaction)
-      .where(
-        and(
-          eq(transaction.userId, userId),
-          ...(dateRange.from ? [gte(transaction.date, dateRange.from)] : []),
-          ...(dateRange.to ? [lte(transaction.date, dateRange.to)] : []),
-        ),
-      ),
+    db.select({ count: count() }).from(transaction).where(viewWhere),
     db
       .select({
         incomeAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'income'), 0)`,
@@ -272,6 +326,7 @@ async function computeStats(
       .where(and(viewWhere, eq(category.hideFromInsights, false))),
     db
       .select({
+        month: sql<string>`TO_CHAR(${transaction.date}, 'YYYY-MM')`,
         incomeAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'income'), 0)`,
         expenseAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'expense'), 0)`,
         incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'income')`,
@@ -288,6 +343,7 @@ async function computeStats(
         ),
       )
       .groupBy(
+        sql`TO_CHAR(${transaction.date}, 'YYYY-MM')`,
         sql`EXTRACT(YEAR FROM ${transaction.date})`,
         sql`EXTRACT(MONTH FROM ${transaction.date})`,
       ),
@@ -297,10 +353,14 @@ async function computeStats(
   const expenseAmount = Number(periodAgg[0]?.expenseAmount ?? 0);
   const expenseTxCount = Number(periodAgg[0]?.expenseCount ?? 0);
 
-  // Months that contain at least one transaction for each side; averages use
-  // per-side month counts so a month without income doesn't dilute income.
-  const incomeMonths = monthRows.filter((r) => Number(r.incomeCount) > 0);
-  const expenseMonths = monthRows.filter((r) => Number(r.expenseCount) > 0);
+  // Monthly averages use completed months only; the current month is partial
+  // and would otherwise understate the typical month (and the forecast
+  // benchmark).
+  const completedMonths = monthRows.filter((r) => r.month < currentMonth);
+  const incomeMonths = completedMonths.filter((r) => Number(r.incomeCount) > 0);
+  const expenseMonths = completedMonths.filter(
+    (r) => Number(r.expenseCount) > 0,
+  );
 
   let avgIncomeAmountPerMonth = 0;
   if (incomeMonths.length > 0) {
@@ -338,12 +398,7 @@ async function computeStats(
 
   let periodLengthInDays = 30;
   if (dateRange.from && dateRange.to) {
-    const fromDate = new Date(dateRange.from);
-    const toDate = new Date(dateRange.to);
-    periodLengthInDays =
-      Math.ceil(
-        Math.abs(toDate.getTime() - fromDate.getTime()) / (1000 * 60 * 60 * 24),
-      ) + 1;
+    periodLengthInDays = inclusiveCalendarDays(dateRange.from, dateRange.to);
   }
 
   let avgIncomeForWindow: number | null = null;
@@ -352,10 +407,12 @@ async function computeStats(
   if (dateRange.from && dateRange.to) {
     const window = getSameMonthDayWindow(dateRange.from, dateRange.to);
     if (window) {
+      const selectedMonth = monthKeyOf(parseCalendarDate(dateRange.from));
       const windowAvgs = await getWindowAverages(
         userId,
         window.fromDay,
         window.toDay,
+        { excludeMonth: selectedMonth, today },
       );
       if (windowAvgs) {
         avgIncomeForWindow = Math.round(windowAvgs.avgIncome);
@@ -373,18 +430,22 @@ async function computeStats(
 
   // The pace forecast only exists for the current month-to-date range; every
   // other shape (custom range, past month, open-ended) yields null.
-  let monthProjection = computeMonthProjection(
+  let monthProjection = computeMonthProjection({
     dateRange,
-    avgDailyExpense,
-    avgExpenseAmountPerMonth,
-  );
+    actualExpense: expenseSum,
+    avgMonthlyExpense: avgExpenseAmountPerMonth,
+    benchmarkMonths: expenseMonths.length,
+    today,
+  });
 
   // When the pace forecast is live, known recurring rules sharpen it: bills
-  // still due this month are committed spend on top of the extrapolated pace.
-  // One indexed query, only for the current-month canvas shape.
+  // still due this month are commitments, used as a floor so they are not
+  // added on top of a pace that already expects spending. Occurrences already
+  // covered by a recorded transaction in the actuals are excluded.
   if (monthProjection) {
     const activeRules = await db
       .select({
+        id: recurringRule.id,
         unit: recurringRule.unit,
         interval: recurringRule.interval,
         anchorDate: recurringRule.anchorDate,
@@ -398,16 +459,47 @@ async function computeStats(
       .where(
         and(eq(recurringRule.userId, userId), eq(recurringRule.isActive, true)),
       );
-
-    const { committedRemaining, occurrenceCount } =
-      computeCommittedRecurring(activeRules);
+    const merchantIds = [
+      ...new Set(
+        activeRules
+          .map((rule) => rule.merchantId)
+          .filter((id): id is string => id != null),
+      ),
+    ];
+    const matchRange = committedMatchRange(today);
+    const recordedMatches =
+      merchantIds.length > 0
+        ? await db
+            .select({
+              id: transaction.id,
+              merchantId: transaction.merchantId,
+              date: transaction.date,
+            })
+            .from(transaction)
+            .where(
+              and(
+                eq(transaction.userId, userId),
+                inArray(transaction.merchantId, merchantIds),
+                gte(transaction.date, matchRange.from),
+                lte(transaction.date, matchRange.to),
+              ),
+            )
+        : [];
+    const { committedRemaining, occurrenceCount } = computeCommittedRecurring(
+      activeRules,
+      today,
+      recordedMatches,
+    );
     if (committedRemaining > 0) {
-      monthProjection = {
-        ...monthProjection,
-        projectedExpense: monthProjection.projectedExpense + committedRemaining,
+      monthProjection = computeMonthProjection({
+        dateRange,
+        actualExpense: expenseSum,
+        avgMonthlyExpense: avgExpenseAmountPerMonth,
+        benchmarkMonths: expenseMonths.length,
         committedRemaining,
         committedCount: occurrenceCount,
-      };
+        today,
+      });
     }
   }
 
@@ -418,8 +510,9 @@ async function computeStats(
       totalIncome: incomeAmount,
       avgIncomeTransactionsPerMonth: avgIncomeTransactions,
       avgExpenseTransactionsPerMonth: avgExpenseTransactions,
-      avgIncomeAmountPerMonth: avgIncomeAmountPerMonth,
-      avgExpenseAmountPerMonth: avgExpenseAmountPerMonth,
+      avgIncomeAmountPerMonth,
+      avgExpenseAmountPerMonth,
+      completedExpenseMonths: expenseMonths.length,
       periodLengthInDays,
       avgDailyExpense,
       avgExpensePerTransaction,
@@ -498,24 +591,28 @@ async function computeCategoryData(
     parentCategories.map((parent) => [parent.id, parent]),
   );
 
-  return result.map((item) => ({
-    amount: Math.abs(Number(item.amount ?? 0)),
-    count: Number(item.transactionCount ?? 0),
-    category: {
-      id: item.category.id,
-      name: item.category.name,
-      icon: item.category.icon,
-      userId,
-      parentCategoryId: item.category.parentCategoryId,
-      treatAsIncome,
-      hideFromInsights: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      parentCategory: item.category.parentCategoryId
-        ? (parentCategoryMap.get(item.category.parentCategoryId) ?? null)
-        : null,
-    },
-  }));
+  return result
+    .map((item) => ({
+      amount: treatAsIncome
+        ? Number(item.amount ?? 0)
+        : -Number(item.amount ?? 0),
+      count: Number(item.transactionCount ?? 0),
+      category: {
+        id: item.category.id,
+        name: item.category.name,
+        icon: item.category.icon,
+        userId,
+        parentCategoryId: item.category.parentCategoryId,
+        treatAsIncome,
+        hideFromInsights: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        parentCategory: item.category.parentCategoryId
+          ? (parentCategoryMap.get(item.category.parentCategoryId) ?? null)
+          : null,
+      },
+    }))
+    .filter((item) => item.amount > 0);
 }
 
 async function computeMerchantStats(
@@ -540,6 +637,7 @@ async function computeMerchantStats(
       ),
     )
     .groupBy(merchant.id, merchant.name)
+    .having(sql`SUM(${transaction.amount}) < 0`)
     .orderBy(asc(sum(transaction.amount)))
     .limit(5);
 }
@@ -559,6 +657,7 @@ async function computeTransactionStats(
       notes: transaction.notes,
       merchantName: merchant.name,
       categoryName: category.name,
+      splitGroupId: transaction.splitGroupId,
     })
     .from(transaction)
     .leftJoin(merchant, eq(transaction.merchantId, merchant.id))
@@ -657,20 +756,22 @@ async function computeSankeyData(
   );
 
   // Transform expense data with parent category info
-  const expensesByCategory = expenseResult.map((item) => ({
-    amount: Math.abs(Number(item.amount ?? 0)),
-    category: {
-      ...item.category,
-      userId,
-      treatAsIncome: false,
-      hideFromInsights: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      parentCategory: item.category.parentCategoryId
-        ? (parentCategoryMap.get(item.category.parentCategoryId) ?? null)
-        : null,
-    },
-  }));
+  const expensesByCategory = expenseResult
+    .map((item) => ({
+      amount: -Number(item.amount ?? 0),
+      category: {
+        ...item.category,
+        userId,
+        treatAsIncome: false,
+        hideFromInsights: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        parentCategory: item.category.parentCategoryId
+          ? (parentCategoryMap.get(item.category.parentCategoryId) ?? null)
+          : null,
+      },
+    }))
+    .filter((item) => item.amount > 0);
 
   // Calculate total expenses
   const totalExpenses = expensesByCategory.reduce(
@@ -678,8 +779,8 @@ async function computeSankeyData(
     0,
   );
 
-  // Calculate saved amount (income - expenses)
-  const savedAmount = Math.max(0, totalIncome - totalExpenses);
+  // Calculate net cash flow (income - expenses), preserving shortfalls.
+  const savedAmount = totalIncome - totalExpenses;
 
   return {
     totalIncome,
@@ -698,26 +799,17 @@ async function computePeriodComparison(
   if (!dateRange.from || !dateRange.to) {
     return {
       hasPrevious: false,
+      previousRange: null,
       totals: null,
       categories: [] as { categoryId: string; amount: number }[],
       merchants: [] as { merchantId: string; totalAmount: number }[],
     };
   }
 
-  const fromDate = new Date(dateRange.from);
-  const toDate = new Date(dateRange.to);
-  const periodLength =
-    Math.ceil(
-      Math.abs(toDate.getTime() - fromDate.getTime()) / (1000 * 60 * 60 * 24),
-    ) + 1;
-
-  const prevFromDate = new Date(fromDate);
-  prevFromDate.setDate(prevFromDate.getDate() - periodLength);
-  const prevToDate = new Date(fromDate);
-  prevToDate.setDate(prevToDate.getDate() - 1);
-
-  const prevFrom = format(prevFromDate, "yyyy-MM-dd");
-  const prevTo = format(prevToDate, "yyyy-MM-dd");
+  const { from: prevFrom, to: prevTo } = previousCalendarRange(
+    dateRange.from,
+    dateRange.to,
+  );
 
   const prevWhere = buildTransactionWhere(userId, {
     ...filter,
@@ -748,16 +840,7 @@ async function computePeriodComparison(
           eq(category.hideFromInsights, false),
         ),
       ),
-    db
-      .select({ count: count() })
-      .from(transaction)
-      .where(
-        and(
-          eq(transaction.userId, userId),
-          gte(transaction.date, prevFrom),
-          lte(transaction.date, prevTo),
-        ),
-      ),
+    db.select({ count: count() }).from(transaction).where(prevWhere),
     db
       .select({
         categoryId: category.id,
@@ -793,10 +876,11 @@ async function computePeriodComparison(
 
   return {
     hasPrevious: true,
+    previousRange: { from: prevFrom, to: prevTo },
     totals: {
       totalIncome: Math.abs(Number(income[0]?.amount ?? 0)),
       totalExpenses: Math.abs(Number(expenses[0]?.amount ?? 0)),
-      totalTransactions: txCount[0]?.count ?? 0,
+      totalTransactions: Number(txCount[0]?.count ?? 0),
     },
     categories: categories.map((row) => ({
       categoryId: row.categoryId,
@@ -819,6 +903,12 @@ export interface MonthlyTrendMonth {
   income: number;
   /** Expense total for the month in cents, absolute. */
   expenses: number;
+  /** False when the month has no reviewed insights transactions at all. */
+  hasData: boolean;
+  /** Whether the month had at least one income-side transaction. */
+  hasIncomeData: boolean;
+  /** Whether the month had at least one expense-side transaction. */
+  hasExpenseData: boolean;
   /** True for the current month, which is only partially elapsed. */
   isPartial: boolean;
 }
@@ -826,14 +916,16 @@ export interface MonthlyTrendMonth {
 /**
  * Normalizes grouped month rows into a continuous window ending at the
  * current month: every month appears exactly once, months without
- * transactions become zero rows, and the current month is flagged partial so
- * the UI can mark its bar as month-to-date.
+ * transactions stay flagged `hasData: false` instead of pretending to be
+ * genuine zero-spend months, and the current month is flagged partial.
  */
 export function buildMonthlyTrendRows(
   rawRows: {
     month: string;
     income: string | number;
     expenses: string | number;
+    incomeCount?: string | number;
+    expenseCount?: string | number;
   }[],
   months: number,
   today = new Date(),
@@ -846,30 +938,47 @@ export function buildMonthlyTrendRows(
     const monthDate = subMonths(startOfMonth(today), offset);
     const month = format(monthDate, "yyyy-MM");
     const row = byMonth.get(month);
+    const hasIncomeData = row
+      ? row.incomeCount === undefined
+        ? true
+        : Number(row.incomeCount) > 0
+      : false;
+    const hasExpenseData = row
+      ? row.expenseCount === undefined
+        ? true
+        : Number(row.expenseCount) > 0
+      : false;
     window.push({
       month,
       label: format(monthDate, "MMM"),
       income: Math.abs(Number(row?.income ?? 0)),
       expenses: Math.abs(Number(row?.expenses ?? 0)),
+      hasData: row !== undefined,
+      hasIncomeData,
+      hasExpenseData,
       isPartial: month === currentMonth,
     });
   }
   return window;
 }
 
-async function computeMonthlyTrend(userId: string, months: number) {
+async function computeMonthlyTrend(
+  userId: string,
+  months: number,
+  today = new Date(),
+) {
   // The window ends today so the current month is month-to-date, matching
   // the dashboard's default range rather than counting future-dated rows.
-  const from = format(
-    startOfMonth(subMonths(new Date(), months - 1)),
-    "yyyy-MM-dd",
-  );
+  const from = format(startOfMonth(subMonths(today, months - 1)), "yyyy-MM-dd");
+  const to = formatCalendarDate(today);
 
   const rows = await db
     .select({
       month: sql<string>`TO_CHAR(${transaction.date}, 'YYYY-MM')`,
       income: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'income'), 0)`,
       expenses: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'expense'), 0)`,
+      incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'income')`,
+      expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'expense')`,
     })
     .from(transaction)
     .innerJoin(category, eq(transaction.categoryId, category.id))
@@ -879,14 +988,14 @@ async function computeMonthlyTrend(userId: string, months: number) {
           scope: "insights",
           reviewState: "reviewed",
           side: "all",
-          range: { from },
+          range: { from, to },
         }),
         eq(category.hideFromInsights, false),
       ),
     )
     .groupBy(sql`TO_CHAR(${transaction.date}, 'YYYY-MM')`);
 
-  return { months: buildMonthlyTrendRows(rows, months) };
+  return { months: buildMonthlyTrendRows(rows, months, today) };
 }
 
 const monthlyTrendInputSchema = z.object({
