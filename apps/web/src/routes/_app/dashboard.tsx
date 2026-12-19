@@ -4,7 +4,7 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { format, parseISO, startOfMonth } from "date-fns";
+import { endOfMonth, format, parseISO, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { DateRange } from "react-day-picker";
@@ -76,6 +76,18 @@ function toDateRange(search: SearchParams): DateRange {
   return { from: startOfMonth(new Date()), to: new Date() };
 }
 
+function formatRangeLabel(range: {
+  from?: string | null;
+  to?: string | null;
+}): string | null {
+  if (!range.from || !range.to) return null;
+  const from = parseISO(range.from);
+  const to = parseISO(range.to);
+  if (range.from === range.to) return format(from, "MMM d, yyyy");
+  const sameYear = from.getFullYear() === to.getFullYear();
+  return `${format(from, sameYear ? "MMM d" : "MMM d, yyyy")} – ${format(to, "MMM d, yyyy")}`;
+}
+
 export const Route = createFileRoute("/_app/dashboard")({
   validateSearch: searchSchema,
   // Only the range feeds the canvas query; lens params must not refetch it.
@@ -135,6 +147,9 @@ function RouteComponent() {
   const previousCategories = data?.periodComparison?.categories ?? [];
   const previousMerchants = data?.periodComparison?.merchants ?? [];
   const previousTotals = data?.periodComparison?.totals ?? null;
+  const previousRange = data?.periodComparison?.previousRange ?? null;
+  const previousLabel =
+    formatRangeLabel(previousRange ?? {}) ?? "previous period";
 
   /**
    * Drill-downs open a lens over the canvas. The lens is URL state — opening,
@@ -143,11 +158,11 @@ function RouteComponent() {
    */
   const openTransactionsLens = (
     title: string,
-    view: Partial<ViewSearch>,
+    view: Partial<ViewSearch> & { transaction?: string },
     opts?: { withRange?: boolean; scope?: "insights" },
   ) => {
     const withRange = opts?.withRange ?? true;
-    navigate({
+    void navigate({
       to: "/dashboard",
       search: {
         from: withRange ? range.from : undefined,
@@ -161,6 +176,18 @@ function RouteComponent() {
       resetScroll: false,
     });
   };
+
+  /** Widget drill-downs all use the same reviewed-insights scope as the canvas. */
+  const openInsightsLens = (
+    title: string,
+    view: Partial<ViewSearch> & { transaction?: string },
+    opts?: { withRange?: boolean },
+  ) =>
+    openTransactionsLens(
+      title,
+      { review: "reviewed", ...view },
+      { withRange: opts?.withRange, scope: "insights" },
+    );
 
   const closeLens = () => {
     navigate({
@@ -297,6 +324,7 @@ function RouteComponent() {
             <Stats
               data={stats}
               previous={previousTotals}
+              previousRange={previousRange}
               basis={comparisonBasis}
               onMetricSelect={(side, title) => {
                 const categories = [
@@ -310,11 +338,7 @@ function RouteComponent() {
                   ),
                 ];
                 if (categories.length)
-                  openTransactionsLens(
-                    title,
-                    { review: "reviewed", side, categories },
-                    { scope: "insights" },
-                  );
+                  openInsightsLens(title, { side, categories });
               }}
               selectable={{
                 income: !!data?.incomeCategoryData.length,
@@ -334,6 +358,7 @@ function RouteComponent() {
         <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <DashboardPanel
             title="Upcoming"
+            description={`Recurring forecast from today, next ${upcomingDays} days`}
             className="xl:col-start-2 xl:row-start-1"
             actions={
               <SegmentedControl
@@ -363,6 +388,7 @@ function RouteComponent() {
 
           <DashboardPanel
             title="Monthly trend"
+            description={`Last ${trendMonths} months through ${format(new Date(), "MMM d, yyyy")}`}
             className="xl:col-start-1 xl:row-start-1"
             actions={
               <SegmentedControl
@@ -375,7 +401,24 @@ function RouteComponent() {
               />
             }
           >
-            <MonthlyTrend months={trendMonths} />
+            <MonthlyTrend
+              months={trendMonths}
+              onMonthSelect={(monthKey, side) => {
+                const start = parseISO(`${monthKey}-01`);
+                const end = endOfMonth(start);
+                const today = new Date();
+                const cappedEnd = end > today ? today : end;
+                openInsightsLens(
+                  `${format(start, "MMMM yyyy")} ${side}`,
+                  {
+                    from: format(start, "yyyy-MM-dd"),
+                    to: format(cappedEnd, "yyyy-MM-dd"),
+                    side,
+                  },
+                  { withRange: false },
+                );
+              }}
+            />
           </DashboardPanel>
         </div>
 
@@ -434,7 +477,7 @@ function RouteComponent() {
                       : undefined
                   }
                   onCategorySelect={(categories, label) =>
-                    openTransactionsLens(label, {
+                    openInsightsLens(label, {
                       categories,
                       side: showIncome ? "income" : "expense",
                     })
@@ -457,7 +500,10 @@ function RouteComponent() {
                   from={range.from}
                   to={range.to}
                   onCategorySelect={(categories, label) =>
-                    openTransactionsLens(label, { categories })
+                    openInsightsLens(label, {
+                      categories,
+                      side: "expense",
+                    })
                   }
                 />
               ) : null}
@@ -469,7 +515,7 @@ function RouteComponent() {
             two lists pair up and the spend calendar spans the row (its grid
             caps its own width and centers, so the wide cell is breathing
             room, not a stretched chart). */}
-        <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 xl:grid-cols-3">
           <DashboardPanel title="Top merchants">
             <ChartFrame
               isLoading={isLoading}
@@ -480,10 +526,21 @@ function RouteComponent() {
               <MerchantStats
                 data={data?.merchantStats}
                 previous={previousMerchants}
+                totalSpending={Math.abs(stats?.stats.totalExpenses ?? 0)}
                 from={range.from}
                 to={range.to}
+                comparisonLabel={`vs ${previousLabel}`}
                 onMerchantSelect={(merchantId, title) =>
-                  openTransactionsLens(title, { merchants: [merchantId] })
+                  openInsightsLens(title, {
+                    merchants: [merchantId],
+                    side: "expense",
+                  })
+                }
+                onViewAll={() =>
+                  openInsightsLens("Merchant spending", {
+                    side: "expense",
+                    sort: "amount",
+                  })
                 }
               />
             </ChartFrame>
@@ -501,7 +558,16 @@ function RouteComponent() {
                 from={range.from}
                 to={range.to}
                 onTransactionSelect={(transactionId, title) =>
-                  openTransactionsLens(title, { transactionId })
+                  openInsightsLens(title, {
+                    transactionId,
+                    transaction: transactionId,
+                  })
+                }
+                onViewAll={() =>
+                  openInsightsLens("Largest transactions", {
+                    side: "expense",
+                    sort: "amount",
+                  })
                 }
               />
             </ChartFrame>
@@ -509,7 +575,7 @@ function RouteComponent() {
 
           <DashboardPanel
             title="Spend calendar"
-            className="md:col-span-2 2xl:col-span-1"
+            className="md:col-span-2 xl:col-span-1"
             actions={
               <div className="flex items-center gap-1">
                 <Button
@@ -538,7 +604,16 @@ function RouteComponent() {
               </div>
             }
           >
-            <SpendCalendar month={calendarMonth} />
+            <SpendCalendar
+              month={calendarMonth}
+              onDateSelect={(date) =>
+                openInsightsLens(
+                  format(parseISO(date), "MMM d, yyyy"),
+                  { from: date, to: date, side: "expense" },
+                  { withRange: false },
+                )
+              }
+            />
           </DashboardPanel>
         </div>
       </div>

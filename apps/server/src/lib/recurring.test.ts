@@ -249,6 +249,47 @@ describe("computeCommittedRecurring", () => {
     expect(result).toEqual({ committedRemaining: 0, occurrenceCount: 0 });
   });
 
+  it("excludes a future occurrence already covered by a recorded transaction", () => {
+    const result = computeCommittedRecurring(
+      [
+        {
+          unit: "monthly",
+          interval: 1,
+          anchorDate: "2026-11-20",
+          dayOfMonth: null,
+          endDate: null,
+          amount: -9000,
+          isActive: true,
+          merchantId: "m1",
+        },
+      ],
+      today,
+      [{ id: "tx-1", merchantId: "m1", date: "2026-12-17" }],
+    );
+    // The Dec 20 occurrence was paid early on Dec 17 and is already in actuals.
+    expect(result).toEqual({ committedRemaining: 0, occurrenceCount: 0 });
+  });
+
+  it("keeps a future occurrence whose matching transaction is also in the future", () => {
+    const result = computeCommittedRecurring(
+      [
+        {
+          unit: "monthly",
+          interval: 1,
+          anchorDate: "2026-11-20",
+          dayOfMonth: null,
+          endDate: null,
+          amount: -9000,
+          isActive: true,
+          merchantId: "m1",
+        },
+      ],
+      today,
+      [{ id: "tx-1", merchantId: "m1", date: "2026-12-20" }],
+    );
+    expect(result).toEqual({ committedRemaining: 9000, occurrenceCount: 1 });
+  });
+
   it("excludes today's occurrence from committed spend", () => {
     const result = computeCommittedRecurring(
       [

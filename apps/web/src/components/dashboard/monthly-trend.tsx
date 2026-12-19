@@ -1,4 +1,4 @@
-import { barY, defineChart, group } from "@tanstack/charts";
+import { barY, defineChart, group, ruleY } from "@tanstack/charts";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { Chart } from "@tanstack/charts/react";
@@ -17,7 +17,10 @@ interface TrendRow {
   month: string;
   series: "Income" | "Expenses";
   amount: number;
+  /** Placeholder height so missing months render a restrained dashed stub. */
+  displayAmount: number;
   partial: boolean;
+  missing: boolean;
 }
 
 const CHART_HEIGHT = 272;
@@ -52,10 +55,17 @@ const compactCurrency = new Intl.NumberFormat("en-US", {
 });
 
 /**
- * Income-vs-expenses bars over the last N calendar months. The current month
- * is month-to-date; its lower bar is expected and the legend says so.
+ * Income-vs-expenses bars over the last N calendar months. Missing months are
+ * outlined placeholders rather than zero bars, the current month is marked
+ * month-to-date, and clicking a bar opens that month and side in the lens.
  */
-export function MonthlyTrend({ months }: { months: 6 | 12 }) {
+export function MonthlyTrend({
+  months,
+  onMonthSelect,
+}: {
+  months: 6 | 12;
+  onMonthSelect?: (monthKey: string, side: "income" | "expense") => void;
+}) {
   const { setContainer, height } = useChartHeight();
   const { data: session } = useSession();
   const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
@@ -63,50 +73,92 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
     orpc.dashboard.getMonthlyTrend.queryOptions({ input: { months } }),
   );
 
-  const rows = useMemo<TrendRow[]>(
-    () =>
-      (data?.months ?? []).flatMap((m) => [
-        {
-          monthKey: m.month,
-          month: m.label,
-          series: "Income" as const,
-          amount: m.income,
-          partial: m.isPartial,
-        },
-        {
-          monthKey: m.month,
-          month: m.label,
-          series: "Expenses" as const,
-          amount: m.expenses,
-          partial: m.isPartial,
-        },
-      ]),
-    [data],
-  );
+  const monthData = useMemo(() => data?.months ?? [], [data]);
+  const rows = useMemo<TrendRow[]>(() => {
+    const maxAmount = Math.max(
+      0,
+      ...monthData.flatMap((m) => [m.income, m.expenses]),
+    );
+    const placeholder = maxAmount > 0 ? Math.max(maxAmount * 0.018, 1) : 1;
+    return monthData.flatMap((m) => [
+      {
+        monthKey: m.month,
+        month: m.label,
+        series: "Income" as const,
+        amount: m.income,
+        displayAmount: m.hasData ? m.income : placeholder,
+        partial: m.isPartial,
+        missing: !m.hasData,
+      },
+      {
+        monthKey: m.month,
+        month: m.label,
+        series: "Expenses" as const,
+        amount: m.expenses,
+        displayAmount: m.hasData ? m.expenses : placeholder,
+        partial: m.isPartial,
+        missing: !m.hasData,
+      },
+    ]);
+  }, [monthData]);
 
-  const hasPartialMonth = data?.months.some((m) => m.isPartial) ?? false;
-  const isEmpty =
-    !data || data.months.every((m) => m.income === 0 && m.expenses === 0);
+  const hasPartialMonth = monthData.some((m) => m.isPartial);
+  const hasMissingMonth = monthData.some((m) => !m.hasData);
+  const isEmpty = !data || monthData.every((m) => !m.hasData);
+
+  const completedExpenseMonths = monthData.filter(
+    (m) => !m.isPartial && m.hasExpenseData,
+  );
+  const avgExpense =
+    completedExpenseMonths.length >= 2
+      ? Math.round(
+          completedExpenseMonths.reduce((sum, m) => sum + m.expenses, 0) /
+            completedExpenseMonths.length,
+        )
+      : null;
 
   const definition = useMemo(() => {
     if (rows.length === 0) return null;
 
     // The band domain is fixed so month order survives any row reordering.
-    const monthOrder = (data?.months ?? []).map((m) => m.label);
+    const monthOrder = monthData.map((m) => m.label);
 
     return defineChart({
       marks: [
+        ...(avgExpense
+          ? [
+              ruleY([avgExpense], {
+                stroke: "var(--muted-foreground)",
+                strokeOpacity: 0.55,
+                strokeWidth: 1,
+                strokeDasharray: "4 4",
+              }),
+            ]
+          : []),
         barY(rows, {
           x: "month",
-          y: "amount",
+          y: "displayAmount",
           z: "series",
           color: "series",
           fill: (datum) => {
+            if (datum.missing) return "transparent";
             const fill = datum.series === "Income" ? incomeFill : expenseFill;
             return datum.partial
               ? `color-mix(in srgb, ${fill} 45%, var(--card))`
               : fill;
           },
+          stroke: (datum) => {
+            if (datum.missing) return "var(--muted-foreground)";
+            if (datum.partial)
+              return datum.series === "Income"
+                ? "var(--savings)"
+                : "var(--foreground)";
+            return "transparent";
+          },
+          strokeOpacity: 1,
+          strokeWidth: 1,
+          strokeDasharray: (datum) =>
+            datum.missing ? "3 3" : datum.partial ? "4 3" : "0",
           layout: group(),
           inset: 1,
           radius: { end: 3 },
@@ -146,25 +198,58 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
         content: (points) => {
           const point = points[0];
           if (!point) return { rows: [] };
+          const month = monthData.find((m) => m.month === point.datum.monthKey);
           const title = format(
             parseISO(`${point.datum.monthKey}-01`),
             "MMMM yyyy",
           );
-          const rowsForMonth = rows
-            .filter((row) => row.monthKey === point.datum.monthKey)
-            .map((row) => ({
-              label: row.series,
-              value: `${formatValueWithPrivacy(formatCurrency(row.amount), isPrivacyMode)}`,
-            }));
+          if (!month?.hasData) {
+            return {
+              title: `${title} · No reviewed data`,
+              color: "var(--muted-foreground)",
+              rows: [
+                {
+                  label: "Coverage",
+                  value: "No reviewed transactions in insights",
+                },
+              ],
+            };
+          }
+          const completeness = month.isPartial
+            ? "Month to date (incomplete)"
+            : "Complete month";
           return {
-            title: point.datum.partial ? `${title} · Month to date` : title,
+            title: month.isPartial ? `${title} · Month to date` : title,
             color: point.color,
-            rows: rowsForMonth,
+            rows: [
+              {
+                label: "Income",
+                value: `${formatValueWithPrivacy(
+                  formatCurrency(month.income),
+                  isPrivacyMode,
+                )}`,
+              },
+              {
+                label: "Expenses",
+                value: `${formatValueWithPrivacy(
+                  formatCurrency(month.expenses),
+                  isPrivacyMode,
+                )}`,
+              },
+              {
+                label: "Net cash flow",
+                value: `${formatValueWithPrivacy(
+                  formatCurrency(month.income - month.expenses),
+                  isPrivacyMode,
+                )}`,
+              },
+              { label: "Period", value: completeness },
+            ],
           };
         },
       },
     });
-  }, [rows, data, isPrivacyMode]);
+  }, [rows, monthData, avgExpense, isPrivacyMode]);
 
   return (
     <ChartFrame
@@ -194,9 +279,27 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
             <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden
-                className="size-2.5 rounded-sm border border-current opacity-70"
+                className="size-2.5 rounded-sm border border-dashed border-foreground/60"
               />
-              Lighter bars: month to date
+              Month to date
+            </span>
+          ) : null}
+          {hasMissingMonth ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="size-2.5 rounded-sm border border-dashed border-muted-foreground/70"
+              />
+              No reviewed data
+            </span>
+          ) : null}
+          {avgExpense ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="h-0 w-4 border-t border-dashed border-muted-foreground/70"
+              />
+              Avg monthly spend
             </span>
           ) : null}
         </>
@@ -212,6 +315,14 @@ export function MonthlyTrend({ months }: { months: 6 | 12 }) {
               definition={definition}
               height={height}
               ariaLabel="Monthly income and expenses trend"
+              className={onMonthSelect ? "cursor-pointer" : undefined}
+              onSelect={(point) => {
+                if (!point || !onMonthSelect || point.datum.missing) return;
+                onMonthSelect(
+                  point.datum.monthKey,
+                  point.datum.series === "Income" ? "income" : "expense",
+                );
+              }}
             />
           </div>
         </div>

@@ -21,9 +21,9 @@ describe("savingsRateOf", () => {
     expect(savingsRateOf(333333, 111111)).toBe(67);
   });
 
-  it("clamps at zero when spending matches or beats income", () => {
+  it("goes negative when spending beats income", () => {
     expect(savingsRateOf(300000, 300000)).toBe(0);
-    expect(savingsRateOf(300000, 500000)).toBe(0);
+    expect(savingsRateOf(300000, 500000)).toBe(-67);
   });
 
   it("returns zero without income", () => {

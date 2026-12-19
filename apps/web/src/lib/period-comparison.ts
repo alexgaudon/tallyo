@@ -52,10 +52,10 @@ export interface KpiComparison {
   expected: KpiFigures;
 }
 
-/** Savings rate as the dashboard has always computed it, clamped at zero. */
+/** Savings rate in whole percent; negative when spending exceeds income. */
 export function savingsRateOf(income: number, expenses: number): number {
   if (income === 0) return 0;
-  return Math.max(0, Math.round(((income - expenses) / income) * 100));
+  return Math.round(((income - expenses) / income) * 100);
 }
 
 /** Percent change from an expected baseline. A zero baseline saturates. */

@@ -20,7 +20,7 @@ export function PaydayPill({
   return (
     <div
       className={cn(
-        "flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border/70 bg-background/60 px-3 py-2",
+        "flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-primary/25 bg-primary/5 px-3 py-1.5",
         className,
       )}
     >
@@ -32,7 +32,7 @@ export function PaydayPill({
       <span className="text-[13px] font-semibold whitespace-nowrap text-foreground sm:text-sm">
         {format(cycle.date, "EEE, MMM d")}
       </span>
-      <span className="ml-auto rounded-md bg-muted px-2 py-0.5 text-xs font-medium whitespace-nowrap text-foreground">
+      <span className="ml-auto rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary">
         {cycle.countdown}
       </span>
     </div>

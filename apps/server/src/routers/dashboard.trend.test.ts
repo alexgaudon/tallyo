@@ -12,9 +12,11 @@ describe("buildMonthlyTrendRows", () => {
       TODAY,
     );
     expect(rows.map((r) => r.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
-    // Gap months are zero-filled so the chart shows them as empty bars.
+    // Gap months stay zero-valued but are flagged as missing data, not real zeros.
     expect(rows[0].income).toBe(0);
     expect(rows[0].expenses).toBe(0);
+    expect(rows[0].hasData).toBe(false);
+    expect(rows[2].hasData).toBe(true);
     expect(rows[2].label).toBe("Dec");
     expect(rows[2].income).toBe(491660);
     expect(rows[2].expenses).toBe(216151);
@@ -38,6 +40,32 @@ describe("buildMonthlyTrendRows", () => {
     );
     expect(row.income).toBe(500);
     expect(row.expenses).toBe(250);
+  });
+
+  it("distinguishes a genuine zero month from a missing month", () => {
+    const rows = buildMonthlyTrendRows(
+      [
+        { month: "2026-11", income: 0, expenses: 0 },
+        {
+          month: "2026-12",
+          income: "100",
+          expenses: "0",
+          incomeCount: 1,
+          expenseCount: 0,
+        },
+      ],
+      3,
+      TODAY,
+    );
+    expect(rows[0]).toMatchObject({ month: "2026-10", hasData: false });
+    // A real row with zero amounts is genuine zero data.
+    expect(rows[1]).toMatchObject({ month: "2026-11", hasData: true });
+    expect(rows[2]).toMatchObject({
+      month: "2026-12",
+      hasData: true,
+      hasIncomeData: true,
+      hasExpenseData: false,
+    });
   });
 
   it("flags only the current month as partial", () => {

@@ -60,4 +60,23 @@ describe("layoutIncomeFlow", () => {
     expect(rows[0].width).toBe(FLOW_SOURCE_HEIGHT);
     expect(rows[1].width).toBe(0);
   });
+
+  it("splits the source proportionally when expenses exceed income", () => {
+    const { rows, source } = layoutIncomeFlow(
+      [{ amount: 15000 }, { amount: -5000 }],
+      15000,
+      10000,
+    );
+    expect(rows[0].width).toBe(FLOW_SOURCE_HEIGHT);
+    expect(rows[1].width).toBe(0);
+    expect(source.incomeHeight).toBeCloseTo(
+      FLOW_SOURCE_HEIGHT * (10000 / 15000),
+    );
+    expect(source.shortfallHeight).toBeCloseTo(
+      FLOW_SOURCE_HEIGHT * (5000 / 15000),
+    );
+    expect(source.incomeHeight + source.shortfallHeight).toBeCloseTo(
+      FLOW_SOURCE_HEIGHT,
+    );
+  });
 });
