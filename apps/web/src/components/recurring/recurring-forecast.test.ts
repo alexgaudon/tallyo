@@ -217,13 +217,16 @@ describe("RecurringMonthlyOverview", () => {
 });
 
 describe("RecurringOccurrences", () => {
-  it("renders horizon choices, period totals and chronological date groups", () => {
+  it("renders horizon choices, expected totals and a chronological timeline", () => {
     const markup = renderToStaticMarkup(createElement(RecurringOccurrences));
 
     for (const option of ["7 days", "14 days", "30 days", "90 days"]) {
       expect(markup).toContain(option);
     }
     expect(markup).toContain('aria-label="Forecast horizon"');
+    expect(markup).toContain("Expected net · next 30 days");
+    expect(markup).toContain("Expected income");
+    expect(markup).toContain("Expected spending");
     expect(markup).toContain("$2,500.00");
     expect(markup).toContain("$50.00");
     expect(markup).toContain("$2,450.00");
@@ -237,10 +240,11 @@ describe("RecurringOccurrences", () => {
       "2026-12-18",
       "2026-12-20",
     ]);
-    expect(markup).toContain("Dec 15, 2026");
+    expect(markup).toContain(">Dec 15</time>");
+    expect(markup).toContain('aria-label="Today, Thu, Dec 17"');
   });
 
-  it("shows rule, type, status and unambiguous matched-transaction links", () => {
+  it("shows rule, status, estimate and unambiguous matched-transaction links", () => {
     const markup = renderToStaticMarkup(createElement(RecurringOccurrences));
     const decoded = markup.replaceAll("&quot;", '"');
 
@@ -248,13 +252,13 @@ describe("RecurringOccurrences", () => {
     expect(decoded).toContain('"rule":"rule-2"');
     expect(decoded).toContain('"transactionId":"tx-99"');
     expect(markup.match(/data-to="\/transactions"/g)).toHaveLength(1);
-    expect(markup).toContain("Income");
-    expect(markup).toContain("Outgoing");
-    expect(markup).toContain("Expected");
     expect(markup).toContain("Recorded");
     expect(markup).toContain("Overdue");
-    expect(markup).toContain("≈ Estimated");
-    expect(markup).toContain("10 recorded and 10 overdue");
+    expect(markup).toContain('aria-label="Estimated amount"');
+    expect(markup).toContain("≈ marks an estimated amount.");
+    expect(markup).toContain(
+      "Recorded and overdue items above the Today line are shown for context and excluded from the expected net.",
+    );
     expect(markup).toContain(
       "Showing the first 5 of 120 occurrences (display limit 100)",
     );
