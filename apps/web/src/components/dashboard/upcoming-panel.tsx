@@ -305,20 +305,13 @@ function MonthEndForecast({
       </div>
 
       <div className="space-y-1 text-xs text-muted-foreground">
-        <p>
-          <CurrencyAmount amount={projection.actualExpense} /> actual +{" "}
-          <CurrencyAmount amount={projection.projectedRemaining} /> projected
-          remaining = <CurrencyAmount amount={projection.projectedExpense} />{" "}
-          total.
-        </p>
         {projection.avgMonthlyExpense > 0 ? (
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <span>
-              vs completed-month average (
+              vs{" "}
               {projection.benchmarkMonths > 0
-                ? `${projection.benchmarkMonths} ${projection.benchmarkMonths === 1 ? "month" : "months"}`
-                : "historical"}
-              )
+                ? `${projection.benchmarkMonths}-mo avg`
+                : "historical avg"}
             </span>
             <ComparisonBadge
               change={percentChange(
@@ -338,17 +331,20 @@ function MonthEndForecast({
             />
           </p>
         ) : null}
-        <p>
-          Pace: <CurrencyAmount amount={projection.dailyPace} />
-          /day over {projection.daysRemaining}{" "}
-          {projection.daysRemaining === 1 ? "remaining day" : "remaining days"}
-          {projection.committedRemaining
-            ? `, floored by ${formatValueWithPrivacy(formatCurrency(projection.committedRemaining), isPrivacyMode)} in committed recurring spend (${projection.committedCount} ${projection.committedCount === 1 ? "occurrence" : "occurrences"}).`
-            : "."}
+        <p className="flex flex-wrap items-center gap-x-1">
+          <span>Pace</span>
+          <span className="flex flex-wrap items-center">
+            <CurrencyAmount amount={projection.dailyPace} />
+            <span>
+              /day for {projection.daysRemaining}{" "}
+              {projection.daysRemaining === 1 ? "more day" : "more days"}
+              {projection.committedRemaining
+                ? ` · ${formatValueWithPrivacy(formatCurrency(projection.committedRemaining), isPrivacyMode)} committed (${projection.committedCount})`
+                : ""}
+            </span>
+          </span>
         </p>
-        <p className="text-[11px] text-muted-foreground/80">
-          Estimate only; based on month-to-date pace and known recurring bills.
-        </p>
+        <p className="text-[11px] text-muted-foreground/80">Estimate only.</p>
       </div>
     </section>
   );
