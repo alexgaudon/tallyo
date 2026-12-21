@@ -76,6 +76,8 @@ export interface UpcomingRule extends RecurrenceSpec {
 export interface UpcomingTransactionMatch {
   id: string;
   merchantId: string | null;
+  categoryId?: string | null;
+  amount: number;
   date: string;
 }
 
@@ -283,7 +285,9 @@ export function computeCommittedRecurring(
     RecurrenceSpec & {
       amount: number;
       isActive: boolean;
+      isAmountEstimated?: boolean | null;
       merchantId: string | null;
+      categoryId?: string | null;
     }
   >,
   today: Date = new Date(),
@@ -307,13 +311,12 @@ export function computeCommittedRecurring(
       // ones are still "committed" spend.
       if (occurrence.date <= from) continue;
 
-      if (rule.merchantId) {
+      if (rule.merchantId || rule.categoryId) {
         const alreadyRecorded = transactions.find(
           (row) =>
             !usedTransactionIds.has(row.id) &&
-            row.merchantId === rule.merchantId &&
             row.date <= from &&
-            Math.abs(dayDiff(row.date, occurrence.date)) <= RECORDED_MATCH_DAYS,
+            transactionMatchesOccurrence(rule, row, occurrence.date),
         );
         if (alreadyRecorded) {
           usedTransactionIds.add(alreadyRecorded.id);
@@ -445,6 +448,166 @@ function dayDiff(a: string, b: string): number {
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Estimated rules ("Amount varies") cannot require the exact nominal amount.
+ * Actual transactions count when they keep the rule's sign and land within
+ * ±50% of the nominal amount.
+ */
+export const ESTIMATED_MATCH_TOLERANCE_RATIO = 0.5;
+
+export interface RuleMatchCriteria extends RecurrenceSpec {
+  amount: number;
+  isAmountEstimated?: boolean | null;
+  merchantId: string | null;
+  categoryId?: string | null;
+}
+
+export interface RuleMatchTransaction {
+  merchantId: string | null;
+  categoryId?: string | null;
+  amount: number;
+  date: string;
+}
+
+export function ruleAmountBounds(rule: {
+  amount: number;
+  isAmountEstimated?: boolean | null;
+}): { min: number; max: number } {
+  if (!rule.isAmountEstimated) {
+    return { min: rule.amount, max: rule.amount };
+  }
+  const tolerance = Math.floor(
+    Math.abs(rule.amount) * ESTIMATED_MATCH_TOLERANCE_RATIO,
+  );
+  return { min: rule.amount - tolerance, max: rule.amount + tolerance };
+}
+
+export function ruleHasMatchIdentity(rule: {
+  merchantId: string | null;
+  categoryId?: string | null;
+}): boolean {
+  return Boolean(rule.merchantId || rule.categoryId);
+}
+
+export function ruleMatchesTransactionIdentity(
+  rule: Pick<RuleMatchCriteria, "merchantId" | "categoryId">,
+  transaction: Pick<RuleMatchTransaction, "merchantId" | "categoryId">,
+): boolean {
+  if (!ruleHasMatchIdentity(rule)) return false;
+  if (rule.merchantId && transaction.merchantId !== rule.merchantId) {
+    return false;
+  }
+  if (rule.categoryId && transaction.categoryId !== rule.categoryId) {
+    return false;
+  }
+  return true;
+}
+
+export function ruleMatchesTransactionAmount(
+  rule: { amount: number; isAmountEstimated?: boolean | null },
+  amount: number,
+): boolean {
+  if (!rule.isAmountEstimated) return amount === rule.amount;
+  if (Math.sign(amount) !== Math.sign(rule.amount) || amount === 0) {
+    return false;
+  }
+  const bounds = ruleAmountBounds(rule);
+  return amount >= bounds.min && amount <= bounds.max;
+}
+
+/**
+ * Occurrences in `[from, until]`, including dates before the anchor because
+ * historical matches need the same schedule as future forecasts.
+ */
+function allOccurrencesInRange(
+  spec: RecurrenceSpec,
+  from: string,
+  until: string,
+): Occurrence[] {
+  const fromDate = parseDay(from);
+  const untilDate = parseDay(until);
+  if (fromDate > untilDate) return [];
+
+  const anchor = parseDay(spec.anchorDate);
+  let k: number;
+  if (spec.unit === "weekly") {
+    const days = Math.floor((fromDate.getTime() - anchor.getTime()) / DAY_MS);
+    k = Math.floor(days / (7 * spec.interval)) - 1;
+  } else if (spec.unit === "monthly") {
+    const months =
+      (fromDate.getFullYear() - anchor.getFullYear()) * 12 +
+      (fromDate.getMonth() - anchor.getMonth());
+    k = Math.floor(months / spec.interval) - 1;
+  } else {
+    const years = fromDate.getFullYear() - anchor.getFullYear();
+    k = Math.floor(years / spec.interval) - 1;
+  }
+
+  const endIndex = spec.endDate ? parseDay(spec.endDate) : null;
+  const results: Occurrence[] = [];
+  for (let iterations = 0; iterations < MAX_ITERATIONS; k++, iterations++) {
+    const date = occurrenceAt(spec, k);
+    if (date > untilDate) break;
+    if (endIndex && date > endIndex) break;
+    if (date >= fromDate) {
+      results.push({ date: toDay(date), index: k });
+      if (results.length >= MAX_OCCURRENCES) break;
+    }
+  }
+  return results;
+}
+
+/** True when a transaction covers a specific rule occurrence. */
+export function transactionMatchesOccurrence(
+  rule: RuleMatchCriteria,
+  transaction: RuleMatchTransaction,
+  occurrenceDate: string,
+): boolean {
+  return (
+    ruleMatchesTransactionIdentity(rule, transaction) &&
+    ruleMatchesTransactionAmount(rule, transaction.amount) &&
+    Math.abs(dayDiff(transaction.date, occurrenceDate)) <= RECORDED_MATCH_DAYS
+  );
+}
+
+/**
+ * True when a transaction fits the rule's schedule, identity links and amount:
+ * it must land within the recorded-match tolerance of one occurrence.
+ */
+export function transactionMatchesRule(
+  rule: RuleMatchCriteria,
+  transaction: RuleMatchTransaction,
+): boolean {
+  if (
+    !ruleMatchesTransactionIdentity(rule, transaction) ||
+    !ruleMatchesTransactionAmount(rule, transaction.amount)
+  ) {
+    return false;
+  }
+  const txDate = parseDay(transaction.date);
+  const occurrences = allOccurrencesInRange(
+    rule,
+    toDay(subDays(txDate, RECORDED_MATCH_DAYS)),
+    toDay(addDays(txDate, RECORDED_MATCH_DAYS)),
+  );
+  return occurrences.some(
+    (occurrence) =>
+      Math.abs(dayDiff(transaction.date, occurrence.date)) <=
+      RECORDED_MATCH_DAYS,
+  );
+}
+
+export function findRuleMatchingTransactions<T extends RuleMatchTransaction>(
+  rule: RuleMatchCriteria,
+  transactions: ReadonlyArray<T>,
+): T[] {
+  return transactions.filter((transaction) =>
+    transactionMatchesRule(rule, transaction),
+  );
+}
+
 /** Inclusive occurrence window shown by the forecast for `today` + `days`. */
 export function upcomingRange(
   today: string,
@@ -475,9 +638,10 @@ export function upcomingMatchRange(
 
 /**
  * Builds the upcoming forecast from active rules and already user-scoped
- * candidate transactions. Matching stays on the existing semantics (same
- * merchant, date within ±5 days); a matched transaction id is exposed only when
- * exactly one candidate matches that occurrence, so the UI never guesses.
+ * candidate transactions. A transaction covers an occurrence only when it
+ * matches the rule's configured identity links, amount rule, and date within
+ * ±5 days; a matched transaction id is exposed only when exactly one candidate
+ * matches that occurrence, so the UI never guesses.
  *
  * Period totals and status counts are computed over the full requested window
  * before `displayLimit` trims the returned list.
@@ -507,14 +671,12 @@ export function buildUpcomingForecast({
       dayOfMonth: rule.dayOfMonth,
       endDate: rule.endDate,
     };
+    const canVerifyOccurrence = ruleHasMatchIdentity(rule);
 
     for (const occurrence of nextOccurrences(spec, range.from, range.to)) {
-      const matches = rule.merchantId
-        ? transactions.filter(
-            (row) =>
-              row.merchantId === rule.merchantId &&
-              Math.abs(dayDiff(row.date, occurrence.date)) <=
-                RECORDED_MATCH_DAYS,
+      const matches = canVerifyOccurrence
+        ? transactions.filter((row) =>
+            transactionMatchesOccurrence(rule, row, occurrence.date),
           )
         : [];
 
@@ -522,9 +684,9 @@ export function buildUpcomingForecast({
       if (matches.length > 0) {
         status = "recorded";
       } else if (occurrence.date < today) {
-        // Without a merchant there is no honest way to verify the bill, so
-        // past occurrences are dropped instead of nagging forever.
-        status = rule.merchantId ? "overdue" : "dropped";
+        // Without a merchant/category link there is no honest way to verify
+        // the bill, so past occurrences are dropped instead of nagging forever.
+        status = canVerifyOccurrence ? "overdue" : "dropped";
       } else {
         status = "projected";
       }

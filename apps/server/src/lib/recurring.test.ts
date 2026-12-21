@@ -5,6 +5,8 @@ import {
   nextOccurrence,
   nextOccurrences,
   occurrenceAt,
+  findRuleMatchingTransactions,
+  ruleAmountBounds,
   summarizeMonthlyEquivalent,
   summarizeProjectedRecurring,
   type RecurrenceSpec,
@@ -264,7 +266,7 @@ describe("computeCommittedRecurring", () => {
         },
       ],
       today,
-      [{ id: "tx-1", merchantId: "m1", date: "2026-12-17" }],
+      [{ id: "tx-1", merchantId: "m1", amount: -9000, date: "2026-12-17" }],
     );
     // The Dec 20 occurrence was paid early on Dec 17 and is already in actuals.
     expect(result).toEqual({ committedRemaining: 0, occurrenceCount: 0 });
@@ -285,7 +287,7 @@ describe("computeCommittedRecurring", () => {
         },
       ],
       today,
-      [{ id: "tx-1", merchantId: "m1", date: "2026-12-20" }],
+      [{ id: "tx-1", merchantId: "m1", amount: -9000, date: "2026-12-20" }],
     );
     expect(result).toEqual({ committedRemaining: 9000, occurrenceCount: 1 });
   });
@@ -670,7 +672,7 @@ describe("buildUpcomingForecast", () => {
     expect(result.totalItems).toBe(14);
   });
 
-  it("matches only same-merchant transactions within five days and exposes unambiguous ids", () => {
+  it("matches only same-merchant, compatible-amount transactions within five days and exposes unambiguous ids", () => {
     const rule = upcomingRule({
       merchantId: "m1",
       amount: -9500,
@@ -679,7 +681,14 @@ describe("buildUpcomingForecast", () => {
 
     const boundary = buildUpcomingForecast({
       rules: [rule],
-      transactions: [{ id: "tx-1", merchantId: "m1", date: "2026-12-22" }],
+      transactions: [
+        {
+          id: "tx-1",
+          merchantId: "m1",
+          amount: -9500,
+          date: "2026-12-22",
+        },
+      ],
       today: TODAY,
       days: 7,
     });
@@ -697,7 +706,14 @@ describe("buildUpcomingForecast", () => {
 
     const outsideTolerance = buildUpcomingForecast({
       rules: [rule],
-      transactions: [{ id: "tx-2", merchantId: "m1", date: "2026-12-23" }],
+      transactions: [
+        {
+          id: "tx-2",
+          merchantId: "m1",
+          amount: -9500,
+          date: "2026-12-23",
+        },
+      ],
       today: TODAY,
       days: 7,
     });
@@ -708,7 +724,14 @@ describe("buildUpcomingForecast", () => {
 
     const otherMerchant = buildUpcomingForecast({
       rules: [rule],
-      transactions: [{ id: "tx-3", merchantId: "m2", date: "2026-12-17" }],
+      transactions: [
+        {
+          id: "tx-3",
+          merchantId: "m2",
+          amount: -9500,
+          date: "2026-12-17",
+        },
+      ],
       today: TODAY,
       days: 7,
     });
@@ -717,11 +740,39 @@ describe("buildUpcomingForecast", () => {
       matchedTransactionId: null,
     });
 
+    const wrongAmount = buildUpcomingForecast({
+      rules: [rule],
+      transactions: [
+        {
+          id: "tx-6",
+          merchantId: "m1",
+          amount: -2400,
+          date: "2026-12-19",
+        },
+      ],
+      today: TODAY,
+      days: 7,
+    });
+    expect(wrongAmount.items[0]).toMatchObject({
+      status: "projected",
+      matchedTransactionId: null,
+    });
+
     const ambiguous = buildUpcomingForecast({
       rules: [rule],
       transactions: [
-        { id: "tx-4", merchantId: "m1", date: "2026-12-16" },
-        { id: "tx-5", merchantId: "m1", date: "2026-12-18" },
+        {
+          id: "tx-4",
+          merchantId: "m1",
+          amount: -9500,
+          date: "2026-12-16",
+        },
+        {
+          id: "tx-5",
+          merchantId: "m1",
+          amount: -9500,
+          date: "2026-12-18",
+        },
       ],
       today: TODAY,
       days: 7,
@@ -729,6 +780,60 @@ describe("buildUpcomingForecast", () => {
     expect(ambiguous.items[0]).toMatchObject({
       status: "recorded",
       matchedTransactionId: null,
+    });
+  });
+
+  it("requires configured category links when deciding a recorded occurrence", () => {
+    const rule = upcomingRule({
+      merchantId: "m1",
+      categoryId: "utilities",
+      amount: -5000,
+      anchorDate: "2026-11-17",
+    });
+
+    const result = buildUpcomingForecast({
+      rules: [rule],
+      transactions: [
+        {
+          id: "wrong-category",
+          merchantId: "m1",
+          categoryId: "other",
+          amount: -5000,
+          date: "2026-12-17",
+        },
+        {
+          id: "wrong-amount",
+          merchantId: "m1",
+          categoryId: "utilities",
+          amount: -4500,
+          date: "2026-12-18",
+        },
+      ],
+      today: TODAY,
+      days: 7,
+    });
+    expect(result.items[0]).toMatchObject({
+      status: "projected",
+      matchedTransactionId: null,
+    });
+
+    const matched = buildUpcomingForecast({
+      rules: [rule],
+      transactions: [
+        {
+          id: "matched",
+          merchantId: "m1",
+          categoryId: "utilities",
+          amount: -5000,
+          date: "2026-12-18",
+        },
+      ],
+      today: TODAY,
+      days: 7,
+    });
+    expect(matched.items[0]).toMatchObject({
+      status: "recorded",
+      matchedTransactionId: "matched",
     });
   });
 
@@ -767,7 +872,12 @@ describe("buildUpcomingForecast", () => {
         }),
       ],
       transactions: [
-        { id: "tx-recorded", merchantId: "m1", date: "2026-12-18" },
+        {
+          id: "tx-recorded",
+          merchantId: "m1",
+          amount: 5000,
+          date: "2026-12-18",
+        },
       ],
       today: TODAY,
       days: 7,
@@ -830,5 +940,82 @@ describe("buildUpcomingForecast", () => {
     });
     expect(result.items[99]).toBeDefined();
     expect(result.items.some((item) => item.date === "2026-12-18")).toBe(true);
+  });
+});
+
+describe("rule transaction matching", () => {
+  const dadUtilities = {
+    unit: "monthly" as const,
+    interval: 1,
+    anchorDate: "2026-12-20",
+    dayOfMonth: 20,
+    endDate: null,
+    amount: -5000,
+    isAmountEstimated: false,
+    merchantId: "dad",
+    categoryId: "utilities",
+  };
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    id: "match",
+    merchantId: "dad",
+    categoryId: "utilities",
+    amount: -5000,
+    date: "2026-12-20",
+    ...overrides,
+  });
+
+  it("matches only the rule amount near an occurrence, including earlier months", () => {
+    const rows = [
+      row({ id: "exact" }),
+      row({ id: "earlier-month", date: "2026-11-21" }),
+      row({ id: "boundary", date: "2026-12-15" }),
+      row({ id: "wrong-amount", amount: -2400, date: "2026-12-19" }),
+      row({ id: "too-far", date: "2026-12-14" }),
+      row({ id: "wrong-merchant", merchantId: "other" }),
+      row({ id: "wrong-category", categoryId: "other" }),
+    ];
+
+    expect(
+      findRuleMatchingTransactions(dadUtilities, rows).map((item) => item.id),
+    ).toEqual(["exact", "earlier-month", "boundary"]);
+  });
+
+  it("allows estimated amounts within 50% of nominal and keeps the sign", () => {
+    const estimated = {
+      ...dadUtilities,
+      amount: -9800,
+      isAmountEstimated: true,
+    };
+    expect(ruleAmountBounds(estimated)).toEqual({ min: -14700, max: -4900 });
+    const rows = [
+      row({ id: "within", amount: -8952 }),
+      row({ id: "low", amount: -4000 }),
+      row({ id: "high", amount: -15000 }),
+      row({ id: "positive", amount: 9800 }),
+    ];
+    expect(
+      findRuleMatchingTransactions(estimated, rows).map((item) => item.id),
+    ).toEqual(["within"]);
+  });
+
+  it("supports category-only rules and rejects rules without identity links", () => {
+    const categoryRule = {
+      ...dadUtilities,
+      merchantId: null,
+      categoryId: "utilities",
+    };
+    expect(
+      findRuleMatchingTransactions(categoryRule, [
+        row({ id: "by-category", merchantId: null }),
+        row({ id: "other-category", merchantId: null, categoryId: "fuel" }),
+      ]).map((item) => item.id),
+    ).toEqual(["by-category"]);
+
+    expect(
+      findRuleMatchingTransactions(
+        { ...dadUtilities, merchantId: null, categoryId: null },
+        [row()],
+      ),
+    ).toEqual([]);
   });
 });

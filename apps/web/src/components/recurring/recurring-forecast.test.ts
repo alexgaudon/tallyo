@@ -179,9 +179,9 @@ describe("RecurringMonthlyOverview", () => {
     expect(markup).toContain("$500.00");
     expect(markup).toContain("$734.56");
     expect(markup).toContain("Includes estimates");
-    expect(markup).toContain("next 12 months");
-    expect(markup).toContain("26/12");
     expect(markup).toContain("paused and ended rules");
+    expect(markup).toContain("12-month average");
+    expect(markup).not.toContain("52/12");
   });
 
   it("omits the estimate flag when no contributing rule is estimated", () => {

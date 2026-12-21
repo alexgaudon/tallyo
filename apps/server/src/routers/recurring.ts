@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, or } from "drizzle-orm";
 import { format } from "date-fns";
 import { z } from "zod";
 import { db } from "@/db";
@@ -234,16 +234,16 @@ export const recurringRouter = {
    * ledger:
    *
    * - `overdue` — due date passed, no matching transaction yet ("expected,
-   *   not seen"). Only merchant-linked rules can be flagged, since matching
-   *   rides on the merchant.
+   *   not seen"). Rules with a merchant or category link can be flagged.
    * - `recorded` — a matching transaction already covers this occurrence
-   *   (paid early). `matchedTransactionId` is set only when exactly one
-   *   user-owned transaction matches.
+   *   (paid early): linked merchant/category, compatible amount, and date
+   *   within the tolerance. `matchedTransactionId` is set only when exactly
+   *   one user-owned transaction matches.
    * - `projected` — a plain forecast item.
    *
    * `summary` covers the full requested window before the 100-item response
    * cap (the query cost is one rules query plus at most one transaction query
-   * for merchant-linked rules, independent of horizon length).
+   * for linked rules, independent of horizon length).
    */
   upcoming: protectedProcedure
     .input(
@@ -268,8 +268,8 @@ export const recurringRouter = {
           ),
         );
 
-      // One transaction fetch for every merchant-linked rule in the horizon
-      // (widened by the match tolerance), then match in memory.
+      // One transaction fetch for every rule with a merchant or category link
+      // in the horizon (widened by the match tolerance), then match in memory.
       const merchantIds = [
         ...new Set(
           rules
@@ -277,20 +277,37 @@ export const recurringRouter = {
             .filter((id): id is string => id != null),
         ),
       ];
+      const categoryIds = [
+        ...new Set(
+          rules
+            .map((rule) => rule.categoryId)
+            .filter((id): id is string => id != null),
+        ),
+      ];
+      const identityConditions = [
+        ...(merchantIds.length > 0
+          ? [inArray(transaction.merchantId, merchantIds)]
+          : []),
+        ...(categoryIds.length > 0
+          ? [inArray(transaction.categoryId, categoryIds)]
+          : []),
+      ];
       const matchRange = upcomingMatchRange(today, days);
       const horizonTransactions =
-        merchantIds.length > 0
+        identityConditions.length > 0
           ? await db
               .select({
                 id: transaction.id,
                 merchantId: transaction.merchantId,
+                categoryId: transaction.categoryId,
+                amount: transaction.amount,
                 date: transaction.date,
               })
               .from(transaction)
               .where(
                 and(
                   eq(transaction.userId, userId),
-                  inArray(transaction.merchantId, merchantIds),
+                  or(...identityConditions),
                   gte(transaction.date, matchRange.from),
                   lte(transaction.date, matchRange.to),
                 ),
@@ -319,8 +336,10 @@ export const recurringRouter = {
         dayOfMonth: recurringRule.dayOfMonth,
         endDate: recurringRule.endDate,
         amount: recurringRule.amount,
+        isAmountEstimated: recurringRule.isAmountEstimated,
         isActive: recurringRule.isActive,
         merchantId: recurringRule.merchantId,
+        categoryId: recurringRule.categoryId,
       })
       .from(recurringRule)
       .where(

@@ -19,6 +19,11 @@ vi.mock("@/utils/orpc", () => ({
         queryOptions: () => ({ queryKey: ["view"] }),
       },
     },
+    recurring: {
+      list: {
+        queryOptions: () => ({ queryKey: ["recurring"] }),
+      },
+    },
   },
 }));
 
@@ -36,6 +41,9 @@ vi.mock("@tanstack/react-query", () => ({
     }
     if (options?.queryKey?.[0] === "merchants") {
       return { data: [{ id: "mer_1", name: "Blue Bottle" }] };
+    }
+    if (options?.queryKey?.[0] === "recurring") {
+      return { data: { rules: [{ id: "rule_1", name: "Dad utilities" }] } };
     }
     return { data: null };
   },
@@ -94,6 +102,7 @@ describe("transaction view controls", () => {
 
   it("renders removable chips and a clear action for active filters", () => {
     const markup = renderControls({
+      ruleId: "rule_1",
       transactionId: "tx_1",
       from: "2024-01-01",
       to: "2024-01-31",
@@ -109,6 +118,7 @@ describe("transaction view controls", () => {
     const text = stripTags(markup);
 
     for (const label of [
+      "Recurring rule: Dad utilities",
       "Selected transaction",
       "Search: coffee",
       "From 2024-01-01",

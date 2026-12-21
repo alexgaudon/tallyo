@@ -117,11 +117,8 @@ export function RecurringMonthlyOverview() {
       <p className="text-xs text-muted-foreground">
         {overview ? (
           <>
-            Excludes paused and ended rules. Open-ended rules use their cadence
-            (weekly 52/12, biweekly 26/12, quarterly 4/12, yearly 1/12);
-            future-start or ending rules average occurrences over the next{" "}
-            {data?.windowMonths ?? 12} months. Two monthly rules count
-            separately.
+            Excludes paused and ended rules; future-start or ending rules use a
+            12-month average.
           </>
         ) : isPending ? (
           "Loading monthly equivalent…"

@@ -12,6 +12,7 @@ export const viewSearchSchema = z.object({
   to: z.string().optional(),
   categories: z.array(z.string()).optional(),
   merchants: z.array(z.string()).optional(),
+  ruleId: z.string().trim().min(1).optional(),
   transactionId: z.string().optional(),
   q: z.string().optional(),
   review: z.enum(["all", "reviewed", "unreviewed"]).default("all"),
@@ -52,6 +53,7 @@ export function viewToFilter(search: ViewSearch, scope: ViewScope = "ledger") {
         : undefined,
     categories: search.categories?.length ? search.categories : undefined,
     merchants: search.merchants?.length ? search.merchants : undefined,
+    ruleId: search.ruleId || undefined,
     transactionId: search.transactionId || undefined,
     text: search.q || undefined,
     reviewState: search.review,
@@ -99,6 +101,7 @@ export function hasActiveViewFilters(search: ViewSearch): boolean {
     search.to ||
     search.categories?.length ||
     search.merchants?.length ||
+    search.ruleId ||
     search.transactionId ||
     search.q ||
     search.noMerchant ||
@@ -144,6 +147,7 @@ export interface ViewFilterChipDescriptor {
 export interface ViewFilterNames {
   categories?: Record<string, string | undefined>;
   merchants?: Record<string, string | undefined>;
+  rules?: Record<string, string | undefined>;
 }
 
 function amountLabel(prefix: string, value: number) {
@@ -160,6 +164,13 @@ export function getViewFilterChips(
 ): ViewFilterChipDescriptor[] {
   const chips: ViewFilterChipDescriptor[] = [];
 
+  if (search.ruleId) {
+    chips.push({
+      key: "ruleId",
+      label: `Recurring rule: ${names.rules?.[search.ruleId] ?? "matches"}`,
+      clear: { ruleId: undefined },
+    });
+  }
   if (search.transactionId) {
     chips.push({
       key: "transactionId",

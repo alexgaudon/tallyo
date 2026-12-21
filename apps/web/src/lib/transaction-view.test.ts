@@ -159,6 +159,19 @@ describe("viewToFilter", () => {
     ).toEqual(["Selected transaction"]);
   });
 
+  it("maps a recurring rule filter and labels its chip with the rule name", () => {
+    const search = makeSearch({ ruleId: "rule_1" });
+    const filter = viewToFilter(search);
+
+    expect(filter.ruleId).toBe("rule_1");
+    expect(hasActiveViewFilters(search)).toBe(true);
+    expect(
+      getViewFilterChips(search, { rules: { rule_1: "Dad utilities" } }).map(
+        (chip) => chip.label,
+      ),
+    ).toEqual(["Recurring rule: Dad utilities"]);
+  });
+
   it("passes review and side through", () => {
     const filter = viewToFilter(
       makeSearch({ review: "unreviewed", side: "income" }),
