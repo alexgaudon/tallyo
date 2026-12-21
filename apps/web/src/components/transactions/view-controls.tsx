@@ -285,6 +285,10 @@ function TransactionsToolbar({
     ...orpc.merchants.getUserMerchants.queryOptions(),
     enabled: Boolean(search.merchants?.length),
   });
+  const recurringRulesQuery = useQuery({
+    ...orpc.recurring.list.queryOptions(),
+    enabled: Boolean(search.ruleId),
+  });
 
   const categoryNames = useMemo(
     () =>
@@ -306,13 +310,24 @@ function TransactionsToolbar({
       ),
     [merchantsQuery.data],
   );
+  const ruleNames = useMemo(
+    () =>
+      Object.fromEntries(
+        (recurringRulesQuery.data?.rules ?? []).map((rule) => [
+          rule.id,
+          rule.name,
+        ]),
+      ),
+    [recurringRulesQuery.data],
+  );
   const chips = useMemo(
     () =>
       getViewFilterChips(search, {
         categories: categoryNames,
         merchants: merchantNames,
+        rules: ruleNames,
       }),
-    [search, categoryNames, merchantNames],
+    [search, categoryNames, merchantNames, ruleNames],
   );
 
   const [text, setText] = useState(search.q ?? "");

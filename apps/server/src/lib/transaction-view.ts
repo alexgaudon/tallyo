@@ -57,6 +57,7 @@ export const transactionViewFilterSchema = z.object({
     .optional(),
   categories: z.array(z.string()).optional(),
   merchants: z.array(z.string()).optional(),
+  ruleId: z.string().trim().min(1).optional(),
   transactionId: z.string().trim().min(1).optional(),
   text: z.string().optional(),
   reviewState: transactionReviewStateSchema.default("all"),

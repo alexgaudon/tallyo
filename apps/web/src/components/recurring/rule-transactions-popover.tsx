@@ -23,11 +23,11 @@ const PAGE_SIZE = 8;
 
 /**
  * The drill-down affordance on a recurring-rule row: a popover listing the
- * transactions the rule matches — the merchant's history when one is linked
- * (the same link the recorded/overdue check uses), the category's otherwise.
+ * transactions that genuinely match the rule — same configured merchant and/or
+ * category, compatible amount, and a date near one of the rule's occurrences.
  *
  * The popover fetches lazily on open, and its footer deep-links into the full
- * transactions view with the identical filter, where every row action still
+ * transactions view with the same rule filter, where every row action still
  * applies. Pass `showTrigger={false}` with `open`/`onOpenChange` to open it
  * from a row action menu while anchoring it inside the actions cell.
  */
@@ -46,19 +46,14 @@ export function RuleTransactionsPopover({
   const popoverOpen = open ?? uncontrolledOpen;
   const setPopoverOpen = onOpenChange ?? setUncontrolledOpen;
 
-  const filterByMerchant = Boolean(rule.merchantId);
   const search: ViewSearch = {
     ...DEFAULT_VIEW_SEARCH,
-    ...(filterByMerchant
-      ? { merchants: [rule.merchantId as string] }
-      : { categories: [rule.categoryId as string] }),
+    ruleId: rule.id,
     sort: "date",
     page: 1,
     pageSize: PAGE_SIZE,
   };
-  const linkSearch = filterByMerchant
-    ? { merchants: [rule.merchantId as string] }
-    : { categories: [rule.categoryId as string] };
+  const linkSearch = { ruleId: rule.id };
 
   const { data, isLoading } = useQuery({
     ...orpc.transactions.getView.queryOptions({
@@ -95,12 +90,16 @@ export function RuleTransactionsPopover({
         className="w-80 max-w-[calc(100vw-1rem)] p-0"
       >
         <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2">
-          <span className="text-sm font-semibold text-foreground">
-            {filterByMerchant ? rule.merchantName : rule.categoryName}{" "}
-            transactions
-          </span>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {total} total
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-foreground">
+              {rule.name}
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Matching transactions
+            </p>
+          </div>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {total} {total === 1 ? "match" : "matches"}
           </span>
         </div>
 

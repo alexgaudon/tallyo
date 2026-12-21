@@ -452,8 +452,10 @@ async function computeStats(
         dayOfMonth: recurringRule.dayOfMonth,
         endDate: recurringRule.endDate,
         amount: recurringRule.amount,
+        isAmountEstimated: recurringRule.isAmountEstimated,
         isActive: recurringRule.isActive,
         merchantId: recurringRule.merchantId,
+        categoryId: recurringRule.categoryId,
       })
       .from(recurringRule)
       .where(
@@ -466,20 +468,37 @@ async function computeStats(
           .filter((id): id is string => id != null),
       ),
     ];
+    const categoryIds = [
+      ...new Set(
+        activeRules
+          .map((rule) => rule.categoryId)
+          .filter((id): id is string => id != null),
+      ),
+    ];
+    const identityConditions = [
+      ...(merchantIds.length > 0
+        ? [inArray(transaction.merchantId, merchantIds)]
+        : []),
+      ...(categoryIds.length > 0
+        ? [inArray(transaction.categoryId, categoryIds)]
+        : []),
+    ];
     const matchRange = committedMatchRange(today);
     const recordedMatches =
-      merchantIds.length > 0
+      identityConditions.length > 0
         ? await db
             .select({
               id: transaction.id,
               merchantId: transaction.merchantId,
+              categoryId: transaction.categoryId,
+              amount: transaction.amount,
               date: transaction.date,
             })
             .from(transaction)
             .where(
               and(
                 eq(transaction.userId, userId),
-                inArray(transaction.merchantId, merchantIds),
+                or(...identityConditions),
                 gte(transaction.date, matchRange.from),
                 lte(transaction.date, matchRange.to),
               ),

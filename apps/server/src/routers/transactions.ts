@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { category, merchant, merchantKeyword, transaction } from "@/db/schema";
 import { enqueueSuggestionJobs } from "@/lib/suggestion-queue";
+import { getRuleMatchedTransactionIds } from "@/lib/rule-transactions";
 import {
   buildTransactionOrderBy,
   buildTransactionSummarySelection,
@@ -548,7 +549,27 @@ export const transactionsRouter = {
       return withErrorHandling(
         async () => {
           const userId = context.session.user.id;
-          const where = buildTransactionWhere(userId, input);
+          const { ruleId, ...viewInput } = input;
+          let where = buildTransactionWhere(userId, viewInput);
+          if (ruleId) {
+            const matchedIds = await getRuleMatchedTransactionIds(
+              userId,
+              ruleId,
+            );
+            if (matchedIds.length === 0) {
+              return {
+                transactions: [],
+                pagination: {
+                  total: 0,
+                  page: input.page,
+                  pageSize: input.pageSize,
+                  totalPages: 0,
+                },
+              };
+            }
+            const ruleWhere = and(where, inArray(transaction.id, matchedIds));
+            if (ruleWhere) where = ruleWhere;
+          }
           const offset = (input.page - 1) * input.pageSize;
 
           const [{ count }] = await db
@@ -591,7 +612,29 @@ export const transactionsRouter = {
       return withErrorHandling(
         async () => {
           const userId = context.session.user.id;
-          const where = buildTransactionWhere(userId, input);
+          const { ruleId, ...filterInput } = input;
+          let where = buildTransactionWhere(userId, filterInput);
+          if (ruleId) {
+            const matchedIds = await getRuleMatchedTransactionIds(
+              userId,
+              ruleId,
+            );
+            if (matchedIds.length === 0) {
+              return computeTransactionSummaryFromAggregate(
+                {
+                  totalCount: 0,
+                  totalAmount: 0,
+                  incomeAmount: 0,
+                  expenseAmount: 0,
+                  minDate: null,
+                  maxDate: null,
+                },
+                filterInput,
+              );
+            }
+            const ruleWhere = and(where, inArray(transaction.id, matchedIds));
+            if (ruleWhere) where = ruleWhere;
+          }
 
           // Aggregate in SQL over the full filtered set; never page rows into JS.
           const [row] = await db
@@ -608,7 +651,7 @@ export const transactionsRouter = {
               minDate: row?.minDate ?? null,
               maxDate: row?.maxDate ?? null,
             },
-            input,
+            filterInput,
           );
         },
         "Error fetching transaction view summary",
