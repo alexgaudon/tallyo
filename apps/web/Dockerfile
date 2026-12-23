@@ -1,8 +1,9 @@
 # Build stage
-# Node 24.22.1 fixes the October 2026 security releases (HIGH severity:
-# Brotli decoder OOB write, TLS hostname bypasses, dns.resolve NUL truncation).
-# See https://nodejs.org/en/blog/vulnerability/october-2026-security-releases
-FROM node:26.13.1-alpine AS builder
+# Node 26.15.1 fixes the December 2026 security releases, including the
+# critical JSON.parse memory corruption (CVE-2026-143945, 26.x only).
+# See https://nodejs.org/en/blog/vulnerability/december-2026-security-releases
+# and https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability
+FROM node:26.15.1-alpine AS builder
 
 ARG VITE_SERVER_URL=http://localhost:3000
 ENV VITE_SERVER_URL=${VITE_SERVER_URL}
