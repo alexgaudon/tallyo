@@ -28,12 +28,12 @@
     "@orpc/server": "^1.16.1",
     "@orpc/zod": "^1.17.3",
     "@tanstack/ai": "^1.13.1",
-    "@tanstack/ai-openrouter": "1.2.0",
+    "@tanstack/ai-openrouter": "1.4.0",
     "bcrypt": "^6.0.0",
     "date-fns": "^4.1.0",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.2",
-    "hono": "^5.0.3",
+    "hono": "^5.0.5",
     "pg": "^8.16.3",
     "winston": "^3.18.3",
     "zod": "^4.1.12"
@@ -45,6 +45,6 @@
     "drizzle-kit": "^0.31.5",
     "tsc-alias": "1.9.12",
     "typescript": "^7.0.2",
-    "vite-plus": "1.10.0"
+    "vite-plus": "1.11.1"
   }
 }
