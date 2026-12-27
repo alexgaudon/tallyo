@@ -62,7 +62,7 @@ table at `lg+` with a sticky header inside the page scroll container, fixed
 column widths, sortable header indicators and 48–56px rows. Smaller screens use
 the same cells as a two-column labeled record layout; never add horizontal
 scrolling. Amounts stay right-aligned and tabular, row actions keep 44px touch
-targets, and menus use the existing glass dropdown with arrow-key, Escape and
+targets, and menus use the solid popover surface with arrow-key, Escape and
 focus-return behavior. Hover, selected and in-flight rows use existing muted,
 accent and border tokens. Loading and empty states keep the frame footprint.
 Align ledger and reports with the shared `pageContentWidth`. Keep server
@@ -75,3 +75,11 @@ box matched its data cell box; at mobile it computed to block/grid with no
 horizontal overflow and the amount stayed beside the date. Row menus opened
 with Enter, listed their actions, closed on Escape and returned focus to the
 trigger.
+
+## Transient menus
+
+Use the theme's opaque popover surface for dropdowns, popovers, and the mobile
+navigation and entity-picker drawers. Menus use a quick opacity fade; drawers
+keep their slide and use a dim scrim. Keep the first set of picker results
+small, with a Show more button that stays in place. Search still covers the
+full list.

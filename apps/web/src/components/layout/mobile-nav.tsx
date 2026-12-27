@@ -20,7 +20,10 @@ export function MobileNavDrawer({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange} direction="left">
-      <DrawerContent className="w-72 max-w-[82vw] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <DrawerContent
+        solid
+        className="w-72 max-w-[82vw] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      >
         <DrawerTitle className="sr-only">Navigation</DrawerTitle>
 
         <div className="flex h-16 items-center px-5">
