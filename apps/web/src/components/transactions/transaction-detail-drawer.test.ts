@@ -307,7 +307,7 @@ describe("transaction detail drawer", () => {
       text.indexOf("Source description"),
     );
     expect(text.match(/Required for review/g)).toHaveLength(2);
-    expect(text).toContain("Mark as reviewed");
+    expect(text).toContain("Review and continue");
     expect(markup).toContain('aria-keyshortcuts="R"');
     expect(text).toContain("Next unreviewed");
     expect(markup).toContain('aria-keyshortcuts="N"');
