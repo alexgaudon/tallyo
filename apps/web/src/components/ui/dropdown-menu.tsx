@@ -40,7 +40,7 @@ function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         className={cn(
-          "glass-strong text-popover-foreground motion-pop z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl p-1",
+          "menu-surface text-popover-foreground motion-menu z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-xl p-1",
           className,
         )}
         {...props}
@@ -225,7 +225,7 @@ function DropdownMenuSubContent({
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
       className={cn(
-        "glass-strong text-popover-foreground motion-pop z-50 min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-lg p-1",
+        "menu-surface text-popover-foreground motion-menu z-50 min-w-[8rem] overflow-hidden rounded-lg p-1",
         className,
       )}
       {...props}

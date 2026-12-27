@@ -28,7 +28,7 @@ function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "glass-strong text-popover-foreground motion-pop z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-xl p-4 outline-hidden",
+          "menu-surface text-popover-foreground motion-menu z-50 w-72 rounded-xl p-4 outline-hidden",
           className,
         )}
         {...props}

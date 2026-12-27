@@ -74,6 +74,8 @@ interface PickerAction {
   onClick: () => void;
 }
 
+const pickerPageSize = 40;
+
 /**
  * The single entity selector for both merchants and categories. It renders a
  * Popover + Command on desktop and a Drawer on mobile, and deliberately does
@@ -99,6 +101,7 @@ export function EntityPicker({
 }: EntityPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [visibleCount, setVisibleCount] = useState(pickerPageSize);
   const isMobile = useIsMobile();
 
   const merchantsQuery = useQuery({
@@ -161,6 +164,13 @@ export function EntityPicker({
       `${entity.parentName ?? ""} ${entity.name}`.toLowerCase().includes(query),
     );
   }, [sortedEntities, search]);
+  const visibleEntities = filteredEntities.slice(0, visibleCount);
+  const remaining = filteredEntities.length - visibleEntities.length;
+  const showMore = () => setVisibleCount((count) => count + pickerPageSize);
+  const changeSearch = (value: string) => {
+    setSearch(value);
+    setVisibleCount(pickerPageSize);
+  };
 
   const noun = kind === "merchant" ? "merchant" : "category";
   const nounPlural = kind === "merchant" ? "merchants" : "categories";
@@ -193,7 +203,7 @@ export function EntityPicker({
 
   const close = () => {
     setOpen(false);
-    setSearch("");
+    changeSearch("");
   };
 
   const handleSelect = (id: string) => {
@@ -295,14 +305,14 @@ export function EntityPicker({
     </Button>
   );
 
-  const listBody = (
+  const listBody = isMobile && open ? (
     <>
       {filteredEntities.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">
           No {nounPlural} available
         </p>
       ) : null}
-      {filteredEntities.map((entity) => {
+      {visibleEntities.map((entity) => {
         const selected = selectedIds.includes(entity.id);
         return (
           <button
@@ -327,6 +337,14 @@ export function EntityPicker({
         );
       })}
     </>
+  ) : null;
+
+  const showMoreButton = remaining > 0 && (
+    <div className="shrink-0 border-t px-2 py-1">
+      <Button type="button" size="sm" variant="ghost" className="w-full" onClick={showMore}>
+        Show more ({remaining} remaining)
+      </Button>
+    </div>
   );
 
   const actionButtons = actions.length > 0 && (
@@ -365,7 +383,8 @@ export function EntityPicker({
       >
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent
-          className="flex w-full flex-col rounded-t-xl border-t border-border bg-popover text-popover-foreground"
+          solid
+          className="flex w-full flex-col rounded-t-xl border-t border-border text-popover-foreground"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           <DrawerHeader className="shrink-0 pb-2 pt-3 text-left">
@@ -376,7 +395,7 @@ export function EntityPicker({
               <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => changeSearch(event.target.value)}
                 placeholder={searchPlaceholder}
                 className="h-10 pl-9 text-base"
               />
@@ -401,6 +420,7 @@ export function EntityPicker({
             ) : null}
             <div className="py-1">{listBody}</div>
           </div>
+          {showMoreButton}
           {actionButtons}
         </DrawerContent>
       </Drawer>
@@ -429,7 +449,7 @@ export function EntityPicker({
               placeholder={searchPlaceholder}
               className="h-10 shrink-0 text-base"
               value={search}
-              onValueChange={setSearch}
+              onValueChange={changeSearch}
               autoFocus
             />
             <CommandList className="flex-1 overflow-auto">
@@ -454,7 +474,7 @@ export function EntityPicker({
                     No {nounPlural} available
                   </div>
                 ) : null}
-                {filteredEntities.map((entity) => {
+                {visibleEntities.map((entity) => {
                   const selected = selectedIds.includes(entity.id);
                   return (
                     <CommandItem
@@ -477,6 +497,7 @@ export function EntityPicker({
                 })}
               </CommandGroup>
             </CommandList>
+            {showMoreButton}
             {actionButtons}
           </Command>
         </PopoverContent>
