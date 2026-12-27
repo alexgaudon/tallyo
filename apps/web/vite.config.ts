@@ -7,6 +7,7 @@ import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
+import { buildReloadNavigation } from "./src/lib/build-recovery";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -91,8 +92,13 @@ export default defineConfig(({ mode }) => {
             "**/workbox-window*.js",
           ],
           navigateFallback: "index.html",
-          // Data endpoints must always hit the network, never the cache.
-          navigateFallbackDenylist: [/^\/api\//, /^\/rpc\//, /^\/mcp/],
+          // Data endpoints and explicit build recovery must hit the network.
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/rpc\//,
+            /^\/mcp/,
+            buildReloadNavigation,
+          ],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
