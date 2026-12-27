@@ -70,13 +70,18 @@ function stripTags(html: string) {
     .trim();
 }
 
-function renderControls(search: Record<string, unknown>, resultCount = 7) {
+function renderControls(
+  search: Record<string, unknown>,
+  resultCount = 7,
+  isUpdating = false,
+) {
   const view = viewSearchSchema.parse(search);
   return renderToStaticMarkup(
     createElement(ViewControls, {
       view,
       onViewChange: () => {},
       resultCount,
+      isUpdating,
     } as never),
   );
 }
@@ -150,5 +155,14 @@ describe("transaction view controls", () => {
     expect(text).toContain("1 result");
     expect(text).not.toContain("Clear filters");
     expect(text).not.toContain("Remove ");
+  });
+
+  it("announces a pending filter without reporting the old result count", () => {
+    const markup = renderControls({ q: "coffee" }, 7, true);
+
+    expect(markup).toContain('role="status">Updating…</span>');
+    expect(markup).toContain('aria-label="Search transactions"');
+    expect(markup).toContain('aria-label="Remove Search: coffee"');
+    expect(stripTags(markup)).not.toContain("7 results");
   });
 });

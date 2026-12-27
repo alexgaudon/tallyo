@@ -35,8 +35,13 @@ export function Paginator({
 }: PaginatorProps) {
   if (pagination.totalPages <= 1) return null;
 
+  const pageLabel = isLoading
+    ? "Updating…"
+    : `Page ${pagination.page} of ${pagination.totalPages}`;
+
   return (
     <div
+      aria-busy={isLoading || undefined}
       className={cn(
         "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-2 py-4",
         className,
@@ -58,7 +63,7 @@ export function Paginator({
 
         <div className="flex flex-col items-center">
           <span className="text-sm font-medium tabular-nums">
-            Page {pagination.page} of {pagination.totalPages}
+            {pageLabel}
           </span>
           <span className="text-xs text-muted-foreground tabular-nums">
             {pagination.total} items
@@ -117,7 +122,7 @@ export function Paginator({
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <span className="text-sm text-muted-foreground tabular-nums">
-            Page {pagination.page} of {pagination.totalPages}
+            {pageLabel}
           </span>
           <Button
             variant="outline"
