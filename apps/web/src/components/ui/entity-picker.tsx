@@ -439,11 +439,11 @@ export function EntityPicker({
       {open ? (
         <PopoverContent
           align="start"
-          className="w-[var(--radix-popover-trigger-width)] min-w-[20rem] max-w-[calc(100vw-2rem)] p-0"
+          className="flex max-h-[340px] w-[var(--radix-popover-trigger-width)] min-w-[20rem] max-w-[calc(100vw-2rem)] flex-col p-0"
         >
           <Command
             shouldFilter={false}
-            className="flex max-h-[340px] w-full flex-col"
+            className="flex min-h-0 w-full flex-1 flex-col"
           >
             <CommandInput
               placeholder={searchPlaceholder}
@@ -497,9 +497,9 @@ export function EntityPicker({
                 })}
               </CommandGroup>
             </CommandList>
-            {showMoreButton}
-            {actionButtons}
           </Command>
+          {showMoreButton}
+          {actionButtons}
         </PopoverContent>
       ) : null}
     </Popover>
