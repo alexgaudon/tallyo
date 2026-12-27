@@ -312,50 +312,32 @@ export async function getSession(sessionToken: string | null): Promise<{
     return null;
   }
 
-  const sessionData = await db
-    .select()
+  const [result] = await db
+    .select({
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+      },
+      session: {
+        id: session.id,
+        expiresAt: session.expiresAt,
+      },
+    })
     .from(session)
+    .innerJoin(user, eq(user.id, session.userId))
     .where(eq(session.token, sessionToken))
     .limit(1);
 
-  if (sessionData.length === 0) {
+  if (!result) return null;
+
+  if (result.session.expiresAt < new Date()) {
+    await db.delete(session).where(eq(session.id, result.session.id));
     return null;
   }
 
-  const sess = sessionData[0];
-
-  // Check if session is expired
-  if (sess.expiresAt < new Date()) {
-    // Delete expired session
-    await db.delete(session).where(eq(session.id, sess.id));
-    return null;
-  }
-
-  // Get user
-  const userData = await db
-    .select()
-    .from(user)
-    .where(eq(user.id, sess.userId))
-    .limit(1);
-
-  if (userData.length === 0) {
-    return null;
-  }
-
-  const userRecord = userData[0];
-
-  return {
-    user: {
-      id: userRecord.id,
-      name: userRecord.name,
-      email: userRecord.email,
-      image: userRecord.image,
-    },
-    session: {
-      id: sess.id,
-      expiresAt: sess.expiresAt,
-    },
-  };
+  return result;
 }
 
 /**
