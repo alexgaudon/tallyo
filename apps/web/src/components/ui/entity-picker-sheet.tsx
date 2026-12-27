@@ -91,6 +91,7 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<OpenPickerOptions<PickerEntity> | null>(
     null,
   );
+  const drawerContentRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   const close = useCallback(() => {
@@ -151,10 +152,14 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
         }}
         direction="bottom"
         shouldScaleBackground={false}
-        autoFocus
       >
         {config ? (
           <DrawerContent
+            ref={drawerContentRef}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              drawerContentRef.current?.focus({ preventScroll: true });
+            }}
             onCloseAutoFocus={handleCloseAutoFocus}
             className={cn(
               "flex flex-col rounded-t-xl border-t border-border w-full inset-x-0 max-h-[85dvh]",

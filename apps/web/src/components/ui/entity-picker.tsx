@@ -9,7 +9,7 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -100,6 +100,7 @@ export function EntityPicker({
   transactionDetails,
 }: EntityPickerProps) {
   const [open, setOpen] = useState(false);
+  const mobileTitleRef = useRef<HTMLHeadingElement>(null);
   const [search, setSearch] = useState("");
   const [visibleCount, setVisibleCount] = useState(pickerPageSize);
   const isMobile = useIsMobile();
@@ -385,16 +386,21 @@ export function EntityPicker({
         }}
         direction="bottom"
         shouldScaleBackground={false}
-        autoFocus
       >
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            mobileTitleRef.current?.focus({ preventScroll: true });
+          }}
           solid
           className="flex w-full flex-col rounded-t-xl border-t border-border text-popover-foreground"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           <DrawerHeader className="shrink-0 pb-2 pt-3 text-left">
-            <DrawerTitle className="text-base">Choose {noun}</DrawerTitle>
+            <DrawerTitle ref={mobileTitleRef} tabIndex={-1} className="text-base">
+              Choose {noun}
+            </DrawerTitle>
           </DrawerHeader>
           <div className="shrink-0 border-b border-border px-3 pb-2">
             <div className="relative">
