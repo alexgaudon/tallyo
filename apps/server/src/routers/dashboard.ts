@@ -34,6 +34,7 @@ import {
   transactionViewFilterSchema,
 } from "@/lib/transaction-view";
 import { protectedProcedure } from "../lib/orpc";
+import { measurePhase } from "../lib/request-timings";
 import {
   formatCalendarDate,
   inclusiveCalendarDays,
@@ -1167,13 +1168,27 @@ export const dashboardRouter = {
         sankeyData,
         periodComparison,
       ] = await Promise.all([
-        computeStats(userId, filter),
-        computeCategoryData(userId, filter, false),
-        computeCategoryData(userId, filter, true),
-        computeMerchantStats(userId, filter),
-        computeTransactionStats(userId, filter),
-        computeSankeyData(userId, filter),
-        computePeriodComparison(userId, filter),
+        measurePhase(context.timings, "stats", () =>
+          computeStats(userId, filter),
+        ),
+        measurePhase(context.timings, "expenseCategories", () =>
+          computeCategoryData(userId, filter, false),
+        ),
+        measurePhase(context.timings, "incomeCategories", () =>
+          computeCategoryData(userId, filter, true),
+        ),
+        measurePhase(context.timings, "merchants", () =>
+          computeMerchantStats(userId, filter),
+        ),
+        measurePhase(context.timings, "transactions", () =>
+          computeTransactionStats(userId, filter),
+        ),
+        measurePhase(context.timings, "sankey", () =>
+          computeSankeyData(userId, filter),
+        ),
+        measurePhase(context.timings, "periodComparison", () =>
+          computePeriodComparison(userId, filter),
+        ),
       ]);
 
       return {
