@@ -155,6 +155,7 @@ if (IS_PROD) {
   app.get("*", async (c) => {
     const url = new URL(c.req.url);
     if (
+      url.pathname.startsWith("/assets/") ||
       url.pathname.startsWith("/api/") ||
       url.pathname.startsWith("/rpc/") ||
       url.pathname === "/mcp"
