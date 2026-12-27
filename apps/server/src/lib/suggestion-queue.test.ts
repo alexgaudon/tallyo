@@ -77,6 +77,15 @@ run("suggestion queue", () => {
     return created;
   }
 
+  async function enqueueDueSuggestion(transactionId: string) {
+    await enqueueSuggestionJobs([transactionId], userId);
+    // Postgres sets the default runAt; the worker compares it to the JS clock.
+    await db
+      .update(suggestionJob)
+      .set({ runAt: new Date(0) })
+      .where(eq(suggestionJob.transactionId, transactionId));
+  }
+
   it("does not enqueue when Jev is disabled", async () => {
     vi.mocked(isJevEnabled).mockReturnValueOnce(false);
 
@@ -105,7 +114,7 @@ run("suggestion queue", () => {
 
   it("writes the suggestion, completes the job, and publishes an event", async () => {
     const created = await createTransaction();
-    await enqueueSuggestionJobs([created.id], userId);
+    await enqueueDueSuggestion(created.id);
     vi.mocked(suggestForTransactions).mockResolvedValue(
       new Map([[created.id, { categoryId, categoryConfidence: 0.91 }]]),
     );
@@ -140,7 +149,7 @@ run("suggestion queue", () => {
 
   it("does not overwrite a category assigned in the meantime", async () => {
     const created = await createTransaction({ categoryId });
-    await enqueueSuggestionJobs([created.id], userId);
+    await enqueueDueSuggestion(created.id);
     vi.mocked(suggestForTransactions).mockResolvedValue(
       new Map([[created.id, { categoryId, categoryConfidence: 0.99 }]]),
     );
@@ -162,7 +171,7 @@ run("suggestion queue", () => {
 
   it("reschedules a failure with backoff, then gives up at the max attempts", async () => {
     const created = await createTransaction();
-    await enqueueSuggestionJobs([created.id], userId);
+    await enqueueDueSuggestion(created.id);
     vi.mocked(suggestForTransactions).mockRejectedValue(
       new Error("provider down"),
     );
