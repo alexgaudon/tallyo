@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { category, merchant, merchantKeyword, transaction } from "@/db/schema";
 import { enqueueSuggestionJobs } from "@/lib/suggestion-queue";
@@ -571,24 +571,37 @@ export const transactionsRouter = {
             if (ruleWhere) where = ruleWhere;
           }
           const offset = (input.page - 1) * input.pageSize;
+          const orderBy = [
+            ...buildTransactionOrderBy(input.sort),
+            asc(transaction.id),
+          ];
 
-          const [{ count }] = await db
-            .select({ count: sql<number>`count(*)` })
+          // Page over the transaction table first so skipped rows never need
+          // to load their merchants, categories, or suggestions.
+          const pageIds = db
+            .select({ id: transaction.id })
             .from(transaction)
-            .where(where);
+            .where(where)
+            .orderBy(...orderBy)
+            .limit(input.pageSize)
+            .offset(offset);
 
-          const viewTransactions = await db.query.transaction.findMany({
-            where,
-            orderBy: buildTransactionOrderBy(input.sort),
-            with: {
-              merchant: true,
-              category: { with: { parentCategory: true } },
-              suggestedCategory: true,
-              suggestedMerchant: true,
-            },
-            limit: input.pageSize,
-            offset,
-          });
+          const [[{ count }], viewTransactions] = await Promise.all([
+            db
+              .select({ count: sql<number>`count(*)` })
+              .from(transaction)
+              .where(where),
+            db.query.transaction.findMany({
+              where: inArray(transaction.id, pageIds),
+              orderBy,
+              with: {
+                merchant: true,
+                category: { with: { parentCategory: true } },
+                suggestedCategory: true,
+                suggestedMerchant: true,
+              },
+            }),
+          ]);
 
           const total = Number(count);
           return {

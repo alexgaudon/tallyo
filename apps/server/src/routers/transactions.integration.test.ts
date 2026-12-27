@@ -344,6 +344,56 @@ describe.skipIf(!hasDatabase)("transaction bulk operations (Postgres)", () => {
     ).rejects.toThrow();
   });
 
+  it("keeps pages stable across tied amounts and hydrates only matching rows", async () => {
+    const userA = await createTestUser("a");
+    const userB = await createTestUser("b");
+    const cat = await createTestCategory(userA, "Groceries");
+    const mer = await createTestMerchant(userA, "Shop");
+    const matches = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        createTestTransaction(userA, {
+          transactionDetails: "Coffee",
+          categoryId: cat.id,
+          merchantId: mer.id,
+          suggestedCategoryId: cat.id,
+          suggestedMerchantId: mer.id,
+        }),
+      ),
+    );
+    await createTestTransaction(userA, { transactionDetails: "Tea" });
+    await createTestTransaction(userB, { transactionDetails: "Coffee" });
+
+    const client = clientFor(userA);
+    const expectedIds = matches.map((row) => row.id).sort();
+    for (const sort of ["date", "amount"] as const) {
+      const filter = {
+        text: "Coffee",
+        side: "expense",
+        pageSize: 2,
+        sort,
+      } as const;
+      const first = await client.transactions.getView({ ...filter, page: 1 });
+      const second = await client.transactions.getView({ ...filter, page: 2 });
+      const empty = await client.transactions.getView({ ...filter, page: 3 });
+      expect(first.transactions.map((row) => row.id)).toEqual(
+        expectedIds.slice(0, 2),
+      );
+      expect(second.transactions.map((row) => row.id)).toEqual(
+        expectedIds.slice(2),
+      );
+      expect(second.transactions[0]).toMatchObject({
+        category: { id: cat.id },
+        merchant: { id: mer.id },
+        suggestedCategory: { id: cat.id },
+        suggestedMerchant: { id: mer.id },
+      });
+      expect(empty).toMatchObject({
+        transactions: [],
+        pagination: { total: 3, totalPages: 2, page: 3 },
+      });
+    }
+  });
+
   it("aggregates full filtered totals in SQL with transfer and refund semantics", async () => {
     const userA = await createTestUser("a");
     const userB = await createTestUser("b");
