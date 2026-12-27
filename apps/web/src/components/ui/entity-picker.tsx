@@ -188,10 +188,10 @@ export function EntityPicker({
   const formatEntity = (entity: PickerEntity): ReactNode => {
     if (entity.parentName) {
       return (
-        <span className="flex items-center gap-1">
-          {entity.parentName}
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="min-w-0 wrap-anywhere">{entity.parentName}</span>
           <ArrowRightIcon className="h-3 w-3 shrink-0 opacity-70" />
-          {entity.name}
+          <span className="min-w-0 wrap-anywhere">{entity.name}</span>
         </span>
       );
     }
@@ -319,7 +319,7 @@ export function EntityPicker({
             key={entity.id}
             type="button"
             className={cn(
-              "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm hover:bg-muted/60 active:bg-muted",
+              "flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm hover:bg-muted/60 active:bg-muted",
               selected && "bg-muted/50",
             )}
             onClick={() => handleSelect(entity.id)}
@@ -341,7 +341,13 @@ export function EntityPicker({
 
   const showMoreButton = remaining > 0 && (
     <div className="shrink-0 border-t px-2 py-1">
-      <Button type="button" size="sm" variant="ghost" className="w-full" onClick={showMore}>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className={cn("w-full", isMobile && "min-h-11")}
+        onClick={showMore}
+      >
         Show more ({remaining} remaining)
       </Button>
     </div>
