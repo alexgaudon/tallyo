@@ -401,18 +401,39 @@ function TransactionsToolbar({
     setMaxInput(search.max !== undefined ? String(search.max) : "");
   }, [search.max]);
 
+  const isMobile = useIsMobile();
+  const activeFilters =
+    chips.length > 0 ? (
+      <div
+        aria-label="Active filters"
+        className="flex min-w-0 flex-wrap items-center gap-1.5"
+      >
+        {chips.map((chip) => (
+          <FilterChip
+            key={chip.key}
+            label={chip.label}
+            removeLabel={`Remove ${chip.label}`}
+            onRemove={() => onUpdate(chip.clear)}
+          />
+        ))}
+      </div>
+    ) : null;
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <ManagementToolbar
         search={
-          <ManagementToolbarSearch
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Search transactions, notes, or IDs..."
-            className="pl-9"
-            aria-label="Search transactions"
-            aria-keyshortcuts="/"
-          />
+          <div className="flex min-w-0 flex-col gap-2">
+            <ManagementToolbarSearch
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Search transactions, notes, or IDs..."
+              className="pl-9"
+              aria-label="Search transactions"
+              aria-keyshortcuts="/"
+            />
+            {isMobile && activeFilters}
+          </div>
         }
         filters={
           <>
@@ -519,21 +540,7 @@ function TransactionsToolbar({
         selectedCount={selectedCount}
         bulkLabel={bulkLabel}
       />
-      {chips.length > 0 ? (
-        <div
-          aria-label="Active filters"
-          className="flex min-w-0 flex-wrap items-center gap-1.5"
-        >
-          {chips.map((chip) => (
-            <FilterChip
-              key={chip.key}
-              label={chip.label}
-              removeLabel={`Remove ${chip.label}`}
-              onRemove={() => onUpdate(chip.clear)}
-            />
-          ))}
-        </div>
-      ) : null}
+      {!isMobile && activeFilters}
     </div>
   );
 }
