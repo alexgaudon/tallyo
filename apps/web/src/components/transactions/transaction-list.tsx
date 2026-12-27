@@ -30,6 +30,7 @@ interface TransactionListProps {
   sort?: "date" | "amount";
   onSortChange?: (sort: "date" | "amount") => void;
   isLoading?: boolean;
+  isUpdating?: boolean;
   /** Checked bulk-selection IDs; omit to render the table without checkboxes. */
   selectedIds?: ReadonlySet<string>;
   onToggleSelected?: (transactionId: string) => void;
@@ -53,6 +54,7 @@ export function TransactionList({
   sort,
   onSortChange,
   isLoading = false,
+  isUpdating = false,
   selectedIds,
   onToggleSelected,
   onToggleAllVisible,
@@ -133,7 +135,10 @@ export function TransactionList({
   }, []);
 
   const keyboardNavigationEnabled =
-    Boolean(onOpenTransaction) && transactions.length > 0 && !isLoading;
+    Boolean(onOpenTransaction) &&
+    transactions.length > 0 &&
+    !isLoading &&
+    !isUpdating;
 
   useHotkey(
     "J",
@@ -158,11 +163,11 @@ export function TransactionList({
   useHotkey(
     "Escape",
     (event) => {
-      if (!activeId) return;
+      if (!activeId || isUpdating) return;
       if (!canUseScopedShortcut(event)) return;
       clearRowSelection();
     },
-    { enabled: Boolean(activeId), ignoreInputs: true },
+    { enabled: Boolean(activeId) && !isUpdating, ignoreInputs: true },
   );
 
   if (isLoading) {

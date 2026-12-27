@@ -45,8 +45,12 @@ export const Route = createFileRoute("/_app/transactions")({
     const { create: _create, transaction: _transaction, ...view } = search;
     return view;
   },
-  loader: ({ context: { queryClient }, deps }) =>
-    queryClient.ensureQueryData(viewQueryOptions(deps)),
+  loader: ({ context: { queryClient }, deps, cause }) => {
+    // Warm the first visit and intent preloads. On this page, let the mounted
+    // query keep the previous rows visible while the new URL's results load.
+    if (cause === "stay") return;
+    return queryClient.ensureQueryData(viewQueryOptions(deps));
+  },
   component: RouteComponent,
 });
 
@@ -83,6 +87,7 @@ function RouteComponent() {
         transaction: prev.transaction,
       }),
       replace: options?.replace ?? false,
+      resetScroll: false,
     });
   };
 

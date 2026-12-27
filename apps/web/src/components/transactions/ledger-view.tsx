@@ -12,6 +12,7 @@ import { TransactionDetailDrawer } from "@/components/transactions/transaction-d
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { TransactionSummaryStrip } from "@/components/transactions/transaction-summary";
 import { ViewControls } from "@/components/transactions/view-controls";
+import { Button } from "@/components/ui/button";
 import { type PaginationInfo, Paginator } from "@/components/ui/paginator";
 import { Panel } from "@/components/ui/panel";
 import { useLedgerSelection } from "@/hooks/use-ledger-selection";
@@ -74,7 +75,13 @@ export function LedgerView({
 }: LedgerViewProps) {
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery(viewQueryOptions(view, scope));
+  const {
+    data,
+    isLoading,
+    isPlaceholderData: isUpdating,
+    isError,
+    refetch,
+  } = useQuery(viewQueryOptions(view, scope));
   const {
     data: summary,
     isLoading: isSummaryLoading,
@@ -122,16 +129,18 @@ export function LedgerView({
 
   // Bulk deletes on the last page can leave the requested page past the end.
   useEffect(() => {
-    if (!data || view.page <= 1) return;
+    if (!data || isUpdating || view.page <= 1) return;
     const totalPages = Math.max(1, data.pagination.totalPages);
     if (data.pagination.total === 0 || view.page > totalPages) {
       void onViewChange({ ...view, page: totalPages }, { replace: true });
     }
-  }, [data, view, onViewChange]);
+  }, [data, isUpdating, view, onViewChange]);
 
-  const selectedTransaction = recordId
-    ? (transactions.find((transaction) => transaction.id === recordId) ?? null)
-    : null;
+  const selectedTransaction =
+    recordId && !isUpdating
+      ? (transactions.find((transaction) => transaction.id === recordId) ??
+        null)
+      : null;
   const selectedPendingKind = getPendingKindForTransaction(
     selectedTransaction?.id,
     mutations.pending,
@@ -186,7 +195,7 @@ export function LedgerView({
     action: (ids: string[]) => Promise<BulkResultLike>,
   ) => {
     const ids = selection.selectedIds;
-    if (ids.length === 0) return;
+    if (isUpdating || ids.length === 0) return;
     try {
       const result = await action(ids);
       reportBulkResult(result, labels);
@@ -232,8 +241,9 @@ export function LedgerView({
         <ViewControls
           view={view}
           onViewChange={onViewChange}
-          resultCount={data ? pagination.total : undefined}
-          selectedCount={selection.selectedIds.length}
+          resultCount={data && !isUpdating ? pagination.total : undefined}
+          isUpdating={isUpdating}
+          selectedCount={isUpdating ? 0 : selection.selectedIds.length}
           bulkLabel={`${selection.selectedIds.length} selected on this page`}
           bulk={
             <TransactionBulkActions
@@ -259,55 +269,75 @@ export function LedgerView({
         />
       ) : null}
 
-      {reviewing && transactions.length > 0 ? (
-        <ReviewCard
-          transactions={transactions}
-          mutations={mutations}
-          onEditMerchant={(merchantId) =>
-            setEditMerchant({ open: true, merchantId })
-          }
-          onEditCategory={(categoryId) =>
-            setEditCategory({ open: true, categoryId })
-          }
-          onCreateMerchant={() => setCreateMerchantOpen(true)}
-          onCreateCategory={() => setCreateCategoryOpen(true)}
-        />
-      ) : null}
+      <div
+        data-slot="ledger-results"
+        aria-busy={isUpdating || undefined}
+        inert={isUpdating}
+        className={cn(
+          dense ? "space-y-4" : "space-y-6",
+          isUpdating && "opacity-80",
+        )}
+      >
+        {reviewing && transactions.length > 0 ? (
+          <ReviewCard
+            transactions={transactions}
+            mutations={mutations}
+            onEditMerchant={(merchantId) =>
+              setEditMerchant({ open: true, merchantId })
+            }
+            onEditCategory={(categoryId) =>
+              setEditCategory({ open: true, categoryId })
+            }
+            onCreateMerchant={() => setCreateMerchantOpen(true)}
+            onCreateCategory={() => setCreateCategoryOpen(true)}
+          />
+        ) : null}
 
-      <TransactionList
-        transactions={transactions}
-        hasActiveFilters={hasActiveViewFilters(view)}
-        reviewOnly={reviewing}
-        mutations={mutations}
-        sort={view.sort}
-        onSortChange={(sort) => onViewChange({ ...view, sort, page: 1 })}
-        isLoading={isLoading}
-        selectedIds={selection.selectedSet}
-        onToggleSelected={selection.toggleId}
-        onToggleAllVisible={selection.toggleAllVisible}
-        selectionDisabled={mutations.isBulkPending}
-        onCustomSplit={(transaction) =>
-          setSplitDialog({ open: true, transaction, fromDrawer: false })
-        }
-        onEditMerchant={(merchantId) =>
-          setEditMerchant({ open: true, merchantId })
-        }
-        onEditCategory={(categoryId) =>
-          setEditCategory({ open: true, categoryId })
-        }
-        onCreateMerchant={() => setCreateMerchantOpen(true)}
-        onCreateCategory={() => setCreateCategoryOpen(true)}
-        onMerchantClick={(merchantId) =>
-          onViewChange({ ...view, merchants: [merchantId], page: 1 })
-        }
-        onCategoryClick={(categoryId) =>
-          onViewChange({ ...view, categories: [categoryId], page: 1 })
-        }
-        onOpenTransaction={(transactionId) => openRecord(transactionId)}
-      />
+        {isError && !data ? (
+          <Panel title="Couldn't load transactions">
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          </Panel>
+        ) : (
+          <TransactionList
+            transactions={transactions}
+            hasActiveFilters={hasActiveViewFilters(view)}
+            reviewOnly={reviewing}
+            mutations={mutations}
+            sort={view.sort}
+            onSortChange={(sort) => onViewChange({ ...view, sort, page: 1 })}
+            isLoading={isLoading || (isUpdating && transactions.length === 0)}
+            isUpdating={isUpdating}
+            selectedIds={selection.selectedSet}
+            onToggleSelected={selection.toggleId}
+            onToggleAllVisible={selection.toggleAllVisible}
+            selectionDisabled={mutations.isBulkPending}
+            onCustomSplit={(transaction) =>
+              setSplitDialog({ open: true, transaction, fromDrawer: false })
+            }
+            onEditMerchant={(merchantId) =>
+              setEditMerchant({ open: true, merchantId })
+            }
+            onEditCategory={(categoryId) =>
+              setEditCategory({ open: true, categoryId })
+            }
+            onCreateMerchant={() => setCreateMerchantOpen(true)}
+            onCreateCategory={() => setCreateCategoryOpen(true)}
+            onMerchantClick={(merchantId) =>
+              onViewChange({ ...view, merchants: [merchantId], page: 1 })
+            }
+            onCategoryClick={(categoryId) =>
+              onViewChange({ ...view, categories: [categoryId], page: 1 })
+            }
+            onOpenTransaction={(transactionId) => openRecord(transactionId)}
+          />
+        )}
+      </div>
 
       <Paginator
         pagination={pagination}
+        isLoading={isUpdating}
         onPageChange={(page) => onViewChange({ ...view, page })}
         onPageSizeChange={(pageSize) =>
           onViewChange({ ...view, pageSize, page: 1 })
@@ -356,10 +386,10 @@ export function LedgerView({
         open={transactionDrawerOpen}
         recordId={recordId}
         transaction={selectedTransaction}
-        ledgerTransactions={transactions}
+        ledgerTransactions={isUpdating ? EMPTY_TRANSACTIONS : transactions}
         mutations={mutations}
         pendingKind={selectedPendingKind}
-        isLoading={isLoading}
+        isLoading={isLoading || isUpdating}
         reviewNavigation={reviewNavigation}
         onOpenChange={onTransactionDrawerOpenChange}
         onClose={closeRecord}

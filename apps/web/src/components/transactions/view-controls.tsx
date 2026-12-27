@@ -137,6 +137,7 @@ interface ViewControlsProps {
   onViewChange?: (next: ViewSearch) => void;
   /** Full filtered result count, when the caller has already loaded the view. */
   resultCount?: number;
+  isUpdating?: boolean;
   /** Contextual bulk action controls, shown while rows are selected. */
   bulk?: ReactNode;
   selectedCount?: number;
@@ -153,6 +154,7 @@ export function ViewControls({
   view,
   onViewChange,
   resultCount,
+  isUpdating,
   bulk,
   selectedCount,
   bulkLabel,
@@ -178,6 +180,7 @@ export function ViewControls({
         onUpdate={(updates) => onViewChange(updateViewSearch(view, updates))}
         onClear={() => onViewChange(clearedViewSearch(view))}
         resultCount={resultCount}
+        isUpdating={isUpdating}
         bulk={bulk}
         selectedCount={selectedCount}
         bulkLabel={bulkLabel}
@@ -254,6 +257,7 @@ interface TransactionsToolbarProps {
   onUpdate: (updates: Partial<ViewSearch>) => void;
   onClear: () => void;
   resultCount?: number;
+  isUpdating?: boolean;
   bulk?: ReactNode;
   selectedCount?: number;
   bulkLabel?: ReactNode;
@@ -270,6 +274,7 @@ function TransactionsToolbar({
   onUpdate,
   onClear,
   resultCount,
+  isUpdating = false,
   bulk,
   selectedCount,
   bulkLabel,
@@ -488,9 +493,13 @@ function TransactionsToolbar({
           </Select>
         }
         count={
-          resultCount !== undefined
-            ? `${resultCount} ${resultCount === 1 ? "result" : "results"}`
-            : undefined
+          <span role="status">
+            {isUpdating
+              ? "Updating…"
+              : resultCount !== undefined
+                ? `${resultCount} ${resultCount === 1 ? "result" : "results"}`
+                : null}
+          </span>
         }
         actions={
           hasActiveViewFilters(search) ? (
