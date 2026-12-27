@@ -613,7 +613,7 @@ export const transactionsRouter = {
         async () => {
           const userId = context.session.user.id;
           const { ruleId, ...filterInput } = input;
-          let where = buildTransactionWhere(userId, filterInput);
+          let where = buildTransactionWhere(userId, filterInput, category);
           if (ruleId) {
             const matchedIds = await getRuleMatchedTransactionIds(
               userId,
@@ -638,8 +638,9 @@ export const transactionsRouter = {
 
           // Aggregate in SQL over the full filtered set; never page rows into JS.
           const [row] = await db
-            .select(buildTransactionSummarySelection())
+            .select(buildTransactionSummarySelection(category.treatAsIncome))
             .from(transaction)
+            .leftJoin(category, eq(transaction.categoryId, category.id))
             .where(where);
 
           return computeTransactionSummaryFromAggregate(
