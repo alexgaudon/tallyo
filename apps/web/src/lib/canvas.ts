@@ -14,6 +14,8 @@ export interface CanvasRange {
 export function canvasOverviewQueryOptions(range: CanvasRange) {
   return orpc.dashboard.getCanvasOverview.queryOptions({
     input: { range },
+    // Share the route loader's result with the observer that mounts after it.
+    staleTime: 2_000,
     placeholderData: keepPreviousData,
   });
 }

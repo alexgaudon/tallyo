@@ -5,10 +5,10 @@ import { settings } from "../db/schema/app";
 import { createOrUpdateAuthToken, deleteAuthToken } from "../lib/auth-token";
 import { protectedProcedure } from "../lib/orpc";
 
-export const settingsRouter = {
-  getUserSettings: protectedProcedure.handler(async ({ context }) => {
-    let userSettings = await db.query.settings.findFirst({
-      where: eq(settings.userId, context.session.user.id),
+export async function readUserSettings(userId: string) {
+  const findSettings = () =>
+    db.query.settings.findFirst({
+      where: eq(settings.userId, userId),
       columns: {
         displayName: true,
         isDevMode: true,
@@ -18,37 +18,30 @@ export const settingsRouter = {
       },
     });
 
-    if (!userSettings) {
-      await db.insert(settings).values({
-        userId: context.session.user.id,
-      });
+  let userSettings = await findSettings();
+  if (!userSettings) {
+    await db.insert(settings).values({ userId }).onConflictDoNothing({
+      target: settings.userId,
+    });
+    userSettings = await findSettings();
+  }
 
-      userSettings = await db.query.settings.findFirst({
-        where: eq(settings.userId, context.session.user.id),
-        columns: {
-          displayName: true,
-          isDevMode: true,
-          isPrivacyMode: true,
-          webhookUrls: true,
-          payAnchorDate: true,
-        },
-      });
-    }
+  if (!userSettings) {
+    throw new Error("Failed to initialize user settings.");
+  }
 
-    // Type narrowing: If still missing after second fetch, throw an error.
-    if (!userSettings) {
-      throw new Error("Failed to initialize user settings.");
-    }
+  return {
+    displayName: userSettings.displayName ?? null,
+    isDevMode: userSettings.isDevMode,
+    isPrivacyMode: userSettings.isPrivacyMode,
+    webhookUrls: userSettings.webhookUrls ?? [],
+    payAnchorDate: userSettings.payAnchorDate ?? null,
+  };
+}
 
-    return {
-      settings: {
-        displayName: userSettings.displayName ?? null,
-        isDevMode: userSettings.isDevMode,
-        isPrivacyMode: userSettings.isPrivacyMode,
-        webhookUrls: userSettings.webhookUrls ?? [],
-        payAnchorDate: userSettings.payAnchorDate ?? null,
-      },
-    };
+export const settingsRouter = {
+  getUserSettings: protectedProcedure.handler(async ({ context }) => {
+    return { settings: await readUserSettings(context.session.user.id) };
   }),
   updateSettings: protectedProcedure
     .input(

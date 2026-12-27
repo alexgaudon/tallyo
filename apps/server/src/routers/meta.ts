@@ -5,6 +5,31 @@ import { db } from "@/db";
 import { account, settings, suggestionJob, transaction } from "@/db/schema";
 import { protectedProcedure } from "../lib/orpc";
 
+export async function readUserMeta(userId: string) {
+  const [earliest, unreviewed] = await Promise.all([
+    db.query.transaction.findFirst({
+      where: eq(transaction.userId, userId),
+      orderBy: [asc(transaction.date)],
+      columns: { date: true },
+    }),
+    db
+      .select({ count: count() })
+      .from(transaction)
+      .where(
+        and(
+          eq(transaction.userId, userId),
+          eq(transaction.reviewed, false),
+          lte(transaction.date, format(addDays(new Date(), 30), "yyyy-MM-dd")),
+        ),
+      ),
+  ]);
+
+  return {
+    earliestTransactionDate: earliest?.date ?? format(new Date(), "yyyy-MM-dd"),
+    unreviewedTransactionCount: unreviewed[0]?.count ?? 0,
+  };
+}
+
 export const metaRouter = {
   triggerWebhookRefresh: protectedProcedure.handler(async ({ context }) => {
     const webhookUrls = await db.query.settings.findFirst({
@@ -98,32 +123,9 @@ export const metaRouter = {
       isEmailUser: hasPassword,
     };
   }),
-  getUserMeta: protectedProcedure.handler(async ({ context }) => {
-    const earliestTransactionDate = await db.query.transaction.findFirst({
-      where: eq(transaction.userId, context.session?.user?.id),
-      orderBy: [asc(transaction.date)],
-      columns: {
-        date: true,
-      },
-    });
-
-    const unreviewedTransactionCount = await db
-      .select({ count: count() })
-      .from(transaction)
-      .where(
-        and(
-          eq(transaction.userId, context.session?.user?.id),
-          eq(transaction.reviewed, false),
-          lte(transaction.date, format(addDays(new Date(), 30), "yyyy-MM-dd")),
-        ),
-      );
-
-    return {
-      earliestTransactionDate:
-        earliestTransactionDate?.date ?? format(new Date(), "yyyy-MM-dd"),
-      unreviewedTransactionCount: unreviewedTransactionCount[0]?.count ?? 0,
-    };
-  }),
+  getUserMeta: protectedProcedure.handler(({ context }) =>
+    readUserMeta(context.session.user.id),
+  ),
   /** Dev tooling: recent AI suggestion jobs with their transaction context. */
   getSuggestionJobs: protectedProcedure
     .input(z.object({ limit: z.number().min(1).max(200).default(50) }))
