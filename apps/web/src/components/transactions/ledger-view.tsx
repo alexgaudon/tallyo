@@ -12,6 +12,7 @@ import { TransactionDetailDrawer } from "@/components/transactions/transaction-d
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { TransactionSummaryStrip } from "@/components/transactions/transaction-summary";
 import { ViewControls } from "@/components/transactions/view-controls";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { type PaginationInfo, Paginator } from "@/components/ui/paginator";
 import { Panel } from "@/components/ui/panel";
@@ -30,6 +31,7 @@ import {
 } from "@/lib/ledger-bulk";
 import { getPendingKindForTransaction } from "@/lib/transaction-detail";
 import {
+  clearedViewSearch,
   hasActiveViewFilters,
   type ViewScope,
   type ViewSearch,
@@ -55,6 +57,7 @@ export interface LedgerViewProps {
   dense?: boolean;
   /** Show the compact full-filter totals strip. Defaults to on. */
   showSummary?: boolean;
+  onAddTransaction?: () => void;
   className?: string;
 }
 
@@ -71,6 +74,7 @@ export function LedgerView({
   scope = "ledger",
   dense = false,
   showSummary = true,
+  onAddTransaction,
   className,
 }: LedgerViewProps) {
   const queryClient = useQueryClient();
@@ -235,13 +239,36 @@ export function LedgerView({
       mutations.bulkDeleteTransactions({ ids }),
     );
 
+  const hasActiveFilters = hasActiveViewFilters(view);
+  const showEmptyLedger = Boolean(
+    onAddTransaction && data && !isUpdating && pagination.total === 0,
+  );
+
+  if (showEmptyLedger && !hasActiveFilters) {
+    return (
+      <EmptyState
+        title="No transactions yet"
+        description="Add your first transaction to start tracking income and spending."
+        action={
+          <Button className="min-h-11" onClick={onAddTransaction}>
+            Add transaction
+          </Button>
+        }
+      />
+    );
+  }
+
   return (
     <div className={cn(dense ? "space-y-4" : "space-y-6", className)}>
       <Panel dense>
         <ViewControls
           view={view}
           onViewChange={onViewChange}
-          resultCount={data && !isUpdating ? pagination.total : undefined}
+          resultCount={
+            data && !isUpdating && !showEmptyLedger
+              ? pagination.total
+              : undefined
+          }
           isUpdating={isUpdating}
           selectedCount={isUpdating ? 0 : selection.selectedIds.length}
           bulkLabel={`${selection.selectedIds.length} selected on this page`}
@@ -262,7 +289,7 @@ export function LedgerView({
         />
       </Panel>
 
-      {showSummary ? (
+      {showSummary && !showEmptyLedger ? (
         <TransactionSummaryStrip
           summary={summary}
           isLoading={isSummaryLoading || isSummaryPlaceholder}
@@ -299,10 +326,24 @@ export function LedgerView({
               Try again
             </Button>
           </Panel>
+        ) : showEmptyLedger && !reviewing ? (
+          <EmptyState
+            title="No matching transactions"
+            description="Clear your filters to see all transactions."
+            action={
+              <Button
+                className="min-h-11"
+                variant="outline"
+                onClick={() => void onViewChange(clearedViewSearch(view))}
+              >
+                Clear filters
+              </Button>
+            }
+          />
         ) : (
           <TransactionList
             transactions={transactions}
-            hasActiveFilters={hasActiveViewFilters(view)}
+            hasActiveFilters={hasActiveFilters}
             reviewOnly={reviewing}
             mutations={mutations}
             sort={view.sort}

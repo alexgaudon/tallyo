@@ -607,7 +607,7 @@ function RouteComponent() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8"
+                  className="size-11 sm:size-8"
                   aria-label="Previous month"
                   onClick={() =>
                     setCalendarMonth(shiftMonth(calendarMonth, -1))
@@ -621,7 +621,7 @@ function RouteComponent() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8"
+                  className="size-11 sm:size-8"
                   aria-label="Next month"
                   onClick={() => setCalendarMonth(shiftMonth(calendarMonth, 1))}
                 >

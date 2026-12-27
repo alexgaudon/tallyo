@@ -5,6 +5,7 @@ interface EmptyStateProps {
   icon?: ReactNode;
   title: string;
   description?: ReactNode;
+  action?: ReactNode;
   className?: string;
   /** Compact vertical padding (py-8 instead of py-16) */
   compact?: boolean;
@@ -16,6 +17,7 @@ function EmptyState({
   icon,
   title,
   description,
+  action,
   className,
   compact = false,
   bordered = true,
@@ -40,6 +42,7 @@ function EmptyState({
           {description}
         </p>
       )}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
