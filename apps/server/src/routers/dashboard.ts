@@ -539,12 +539,11 @@ async function computeStats(
   };
 }
 
-async function computeCategoryData(
+async function computeCategoryTotals(
   userId: string,
   filter: TransactionViewFilter,
-  income: boolean,
+  side?: "income" | "expense",
 ) {
-  const treatAsIncome = income;
   const viewWhere = buildTransactionWhere(
     userId,
     { ...filter, side: "all" },
@@ -553,6 +552,7 @@ async function computeCategoryData(
 
   const result = await db
     .select({
+      side: joinedSide,
       amount: sum(transaction.amount),
       transactionCount: count(),
       category: {
@@ -568,10 +568,13 @@ async function computeCategoryData(
       and(
         viewWhere,
         eq(category.hideFromInsights, false),
-        sql`${joinedSide} = ${treatAsIncome ? "income" : "expense"}`,
+        side
+          ? eq(joinedSide, side)
+          : inArray(joinedSide, ["income", "expense"]),
       ),
     )
     .groupBy(
+      joinedSide,
       category.id,
       category.name,
       category.icon,
@@ -579,9 +582,13 @@ async function computeCategoryData(
     )
     .orderBy(desc(sum(transaction.amount)));
 
-  const parentCategoryIds = result
-    .map((item) => item.category.parentCategoryId)
-    .filter(Boolean) as string[];
+  const parentCategoryIds = [
+    ...new Set(
+      result
+        .map((item) => item.category.parentCategoryId)
+        .filter((id) => id !== null),
+    ),
+  ];
 
   const parentCategories =
     parentCategoryIds.length > 0
@@ -610,18 +617,14 @@ async function computeCategoryData(
     parentCategories.map((parent) => [parent.id, parent]),
   );
 
-  return result
-    .map((item) => ({
-      amount: treatAsIncome
-        ? Number(item.amount ?? 0)
-        : -Number(item.amount ?? 0),
+  const rows = result.map((item) => {
+    const treatAsIncome = item.side === "income";
+    return {
+      net: BigInt(item.amount ?? 0),
       count: Number(item.transactionCount ?? 0),
       category: {
-        id: item.category.id,
-        name: item.category.name,
-        icon: item.category.icon,
+        ...item.category,
         userId,
-        parentCategoryId: item.category.parentCategoryId,
         treatAsIncome,
         hideFromInsights: false,
         createdAt: new Date(),
@@ -630,8 +633,28 @@ async function computeCategoryData(
           ? (parentCategoryMap.get(item.category.parentCategoryId) ?? null)
           : null,
       },
-    }))
-    .filter((item) => item.amount > 0);
+    };
+  });
+  const categoryData = [];
+  const incomeCategoryData = [];
+  let netIncome = 0n;
+  for (const { net, count, category } of rows) {
+    if (category.treatAsIncome) {
+      // The cash-flow income total includes refunds even when the category's
+      // net drops below zero and the category is hidden from the breakdown.
+      netIncome += net;
+      if (net > 0n)
+        incomeCategoryData.push({ amount: Number(net), count, category });
+    } else if (net < 0n) {
+      categoryData.push({ amount: -Number(net), count, category });
+    }
+  }
+
+  return {
+    categoryData,
+    incomeCategoryData,
+    totalIncome: Math.abs(Number(netIncome)),
+  };
 }
 
 async function computeMerchantStats(
@@ -694,107 +717,14 @@ async function computeTransactionStats(
     .limit(5);
 }
 
-async function computeSankeyData(
-  userId: string,
-  filter: TransactionViewFilter,
-) {
-  const viewWhere = buildTransactionWhere(
-    userId,
-    { ...filter, side: "all" },
+function computeSankeyData({
+  totalIncome,
+  categoryData,
+}: Awaited<ReturnType<typeof computeCategoryTotals>>) {
+  const expensesByCategory = categoryData.map(({ amount, category }) => ({
+    amount,
     category,
-  );
-
-  // Get total income
-  const incomeResult = await db
-    .select({ amount: sum(transaction.amount) })
-    .from(transaction)
-    .innerJoin(category, eq(transaction.categoryId, category.id))
-    .where(
-      and(
-        viewWhere,
-        sql`${joinedSide} = 'income'`,
-        eq(category.hideFromInsights, false),
-      ),
-    );
-
-  const totalIncome = Math.abs(Number(incomeResult[0]?.amount ?? 0));
-
-  // Get expenses by category
-  const expenseResult = await db
-    .select({
-      amount: sum(transaction.amount),
-      category: {
-        id: category.id,
-        name: category.name,
-        icon: category.icon,
-        parentCategoryId: category.parentCategoryId,
-      },
-    })
-    .from(transaction)
-    .innerJoin(category, eq(transaction.categoryId, category.id))
-    .where(
-      and(
-        viewWhere,
-        sql`${joinedSide} = 'expense'`,
-        eq(category.hideFromInsights, false),
-      ),
-    )
-    .groupBy(
-      category.id,
-      category.name,
-      category.icon,
-      category.parentCategoryId,
-    );
-
-  // Fetch parent categories for categories that have them
-  const parentCategoryIds = expenseResult
-    .map((item) => item.category.parentCategoryId)
-    .filter(Boolean) as string[];
-
-  const parentCategories =
-    parentCategoryIds.length > 0
-      ? await db
-          .select({
-            id: category.id,
-            name: category.name,
-            icon: category.icon,
-            userId: category.userId,
-            parentCategoryId: category.parentCategoryId,
-            treatAsIncome: category.treatAsIncome,
-            hideFromInsights: category.hideFromInsights,
-            createdAt: category.createdAt,
-            updatedAt: category.updatedAt,
-          })
-          .from(category)
-          .where(
-            and(
-              eq(category.userId, userId),
-              inArray(category.id, parentCategoryIds),
-            ),
-          )
-      : [];
-
-  const parentCategoryMap = new Map(
-    parentCategories.map((parent) => [parent.id, parent]),
-  );
-
-  // Transform expense data with parent category info
-  const expensesByCategory = expenseResult
-    .map((item) => ({
-      amount: -Number(item.amount ?? 0),
-      category: {
-        ...item.category,
-        userId,
-        treatAsIncome: false,
-        hideFromInsights: false,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        parentCategory: item.category.parentCategoryId
-          ? (parentCategoryMap.get(item.category.parentCategoryId) ?? null)
-          : null,
-      },
-    }))
-    .filter((item) => item.amount > 0);
+  }));
 
   // Calculate total expenses
   const totalExpenses = expensesByCategory.reduce(
@@ -1122,19 +1052,21 @@ export const dashboardRouter = {
   getCategoryData: protectedProcedure
     .input(categoryDataSchema.optional())
     .handler(async ({ context, input }) => {
-      return await computeCategoryData(
+      const totals = await computeCategoryTotals(
         context.session.user.id,
         toInsightsFilter(input || {}),
-        input?.income ?? false,
+        input?.income ? "income" : "expense",
       );
+      return input?.income ? totals.incomeCategoryData : totals.categoryData;
     }),
   getSankeyData: protectedProcedure
     .input(dateRangeSchema.optional())
     .handler(async ({ context, input }) => {
-      return await computeSankeyData(
+      const totals = await computeCategoryTotals(
         context.session.user.id,
         toInsightsFilter(input || {}),
       );
+      return computeSankeyData(totals);
     }),
   getStatsCounts: protectedProcedure
     .input(dateRangeSchema.optional())
@@ -1158,33 +1090,26 @@ export const dashboardRouter = {
       const userId = context.session.user.id;
       const filter = toCanvasFilter(input);
 
-      // Every panel is independent, so compute them concurrently.
+      // Run independent queries concurrently; category breakdowns and the
+      // cash-flow chart share one grouped scan.
       const [
         stats,
-        categoryData,
-        incomeCategoryData,
+        categoryTotals,
         merchantStats,
         transactionStats,
-        sankeyData,
         periodComparison,
       ] = await Promise.all([
         measurePhase(context.timings, "stats", () =>
           computeStats(userId, filter),
         ),
-        measurePhase(context.timings, "expenseCategories", () =>
-          computeCategoryData(userId, filter, false),
-        ),
-        measurePhase(context.timings, "incomeCategories", () =>
-          computeCategoryData(userId, filter, true),
+        measurePhase(context.timings, "categoryTotals", () =>
+          computeCategoryTotals(userId, filter),
         ),
         measurePhase(context.timings, "merchants", () =>
           computeMerchantStats(userId, filter),
         ),
         measurePhase(context.timings, "transactions", () =>
           computeTransactionStats(userId, filter),
-        ),
-        measurePhase(context.timings, "sankey", () =>
-          computeSankeyData(userId, filter),
         ),
         measurePhase(context.timings, "periodComparison", () =>
           computePeriodComparison(userId, filter),
@@ -1193,11 +1118,11 @@ export const dashboardRouter = {
 
       return {
         stats,
-        categoryData,
-        incomeCategoryData,
+        categoryData: categoryTotals.categoryData,
+        incomeCategoryData: categoryTotals.incomeCategoryData,
         merchantStats,
         transactionStats,
-        sankeyData,
+        sankeyData: computeSankeyData(categoryTotals),
         periodComparison,
       };
     }),
