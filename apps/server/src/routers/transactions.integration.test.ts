@@ -137,23 +137,53 @@ describe.skipIf(!hasDatabase)("transaction bulk operations (Postgres)", () => {
     const incomplete = await createTestTransaction(userA, {
       reviewed: false,
     });
+    const missingCategory = await createTestTransaction(userA, {
+      merchantId: merA.id,
+    });
+    const missingMerchant = await createTestTransaction(userA, {
+      categoryId: catA.id,
+    });
+    const secondComplete = await createTestTransaction(userA, {
+      categoryId: catA.id,
+      merchantId: merA.id,
+    });
     const foreign = await createTestTransaction(userB, { reviewed: false });
 
     const clientA = clientFor(userA);
     const result = await clientA.transactions.bulkUpdateTransactionReviewed({
-      ids: [complete.id, incomplete.id, foreign.id, "missing-id"],
+      ids: [
+        secondComplete.id,
+        incomplete.id,
+        foreign.id,
+        "missing-id",
+        missingCategory.id,
+        complete.id,
+        missingMerchant.id,
+        secondComplete.id,
+      ],
       reviewed: true,
     });
 
-    expect(result.succeededIds).toEqual([complete.id]);
-    expect(result.failed.map((entry) => entry.id)).toEqual([
-      incomplete.id,
-      foreign.id,
-      "missing-id",
+    expect(result.succeededIds).toEqual([secondComplete.id, complete.id]);
+    expect(result.failed).toEqual([
+      {
+        id: incomplete.id,
+        message: "Assign a category and merchant before reviewing",
+      },
+      {
+        id: foreign.id,
+        message: "Unauthorized to update this transaction",
+      },
+      { id: "missing-id", message: "Transaction not found" },
+      {
+        id: missingCategory.id,
+        message: "Assign a category before reviewing",
+      },
+      {
+        id: missingMerchant.id,
+        message: "Assign a merchant before reviewing",
+      },
     ]);
-    expect(result.failed[0]!.message).toContain("Assign a category");
-    expect(result.failed[1]!.message).toContain("Unauthorized");
-    expect(result.failed[2]!.message).toBe("Transaction not found");
 
     const refreshed = await db.query.transaction.findMany({
       where: inArray(transaction.id, [complete.id, incomplete.id, foreign.id]),
