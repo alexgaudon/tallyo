@@ -1,7 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
-import type { LucideIcon } from "lucide-react";
-import * as LucideIcons from "lucide-react";
 import {
   ArrowUpRightIcon,
   ChevronRightIcon,
@@ -49,6 +47,7 @@ import {
 } from "@/lib/taxonomy";
 import { cn, formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import type { Category } from "../../../../server/src/routers";
+import { getCategoryIcon } from "./category-icons";
 
 const CATEGORY_ROW_PREFIX = "category-row-";
 
@@ -58,14 +57,6 @@ const formatLastUsed = (value: string | null | undefined) => {
   if (Number.isNaN(date.getTime())) return null;
   return format(date, "MMM d, yyyy");
 };
-
-function resolveCategoryIcon(icon: string | null): LucideIcon {
-  if (!icon) return FolderIcon;
-  const candidate = LucideIcons[icon as keyof typeof LucideIcons];
-  return typeof candidate === "function"
-    ? (candidate as LucideIcon)
-    : FolderIcon;
-}
 
 export interface CategoryTreeTableProps {
   categories: Category[];
@@ -215,7 +206,7 @@ export function CategoryTreeTable({
                 isPrivacyMode,
               );
               const lastActivity = formatLastUsed(usage?.lastTransactionDate);
-              const Icon = resolveCategoryIcon(category.icon);
+              const Icon = getCategoryIcon(category.icon)?.Icon ?? FolderIcon;
               const swatchColor = getColorFromCategoryId(category.id);
               const controlledIds = row.childCategoryIds
                 .map((id) => `${CATEGORY_ROW_PREFIX}${id}`)
