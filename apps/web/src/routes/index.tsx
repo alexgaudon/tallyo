@@ -12,13 +12,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
-import { orpc } from "@/utils/orpc";
 
 export const Route = createFileRoute("/")({
   component: HomeComponent,
-  beforeLoad: async ({ context }) => {
-    const queryClient = context.queryClient;
-    await queryClient.prefetchQuery(orpc.healthCheck.queryOptions());
+  beforeLoad: ({ context }) => {
     if (context.isAuthenticated) {
       throw redirect({ to: "/dashboard" });
     }

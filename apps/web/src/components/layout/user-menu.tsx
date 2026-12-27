@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { signOut, useSession } from "@/lib/auth-client";
 import { settingsNavItem } from "@/lib/nav";
-import { queryClient } from "@/utils/orpc";
 
 interface UserMenuProps {
   align?: "start" | "end";
@@ -32,8 +31,7 @@ export function UserMenu({ align = "end" }: UserMenuProps) {
 
   const handleSignOut = async () => {
     await signOut();
-    queryClient.invalidateQueries({ queryKey: ["session"] });
-    navigate({ to: "/" });
+    await navigate({ to: "/" });
   };
 
   return (

@@ -13,7 +13,7 @@ import {
 import { signOut, useSession } from "@/lib/auth-client";
 import { isNavActive, navItems, settingsNavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
-import { orpc, queryClient } from "@/utils/orpc";
+import { orpc } from "@/utils/orpc";
 
 interface TopNavProps {
   onMenuClick?: () => void;
@@ -141,8 +141,7 @@ export function TopNav({ onMenuClick }: TopNavProps) {
                 className="flex items-center gap-2 cursor-pointer text-destructive focus:text-destructive"
                 onClick={async () => {
                   await signOut();
-                  queryClient.invalidateQueries({ queryKey: ["session"] });
-                  navigate({ to: "/" });
+                  await navigate({ to: "/" });
                 }}
               >
                 <LogOut className="w-4 h-4" />

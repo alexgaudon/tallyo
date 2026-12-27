@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/command";
 import { signOut } from "@/lib/auth-client";
 import { allNavItems } from "@/lib/nav";
-import { queryClient } from "@/utils/orpc";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -97,8 +96,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             onSelect={() =>
               run(async () => {
                 await signOut();
-                queryClient.invalidateQueries({ queryKey: ["session"] });
-                navigate({ to: "/" });
+                await navigate({ to: "/" });
               })
             }
           >
