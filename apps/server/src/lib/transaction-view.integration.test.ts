@@ -1,7 +1,7 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vite-plus/test";
 import { db } from "@/db";
-import { transaction } from "@/db/schema";
+import { category, transaction } from "@/db/schema";
 import {
   buildTransactionOrderBy,
   buildTransactionSummarySelection,
@@ -109,4 +109,29 @@ describe.skipIf(!hasDatabase)("transaction-view integration", () => {
     expect(Number.isFinite(Number(summary.expenseAmount))).toBe(true);
     expect(Number(summary.totalCount)).toBeGreaterThanOrEqual(0);
   });
+
+  for (const { name, filter } of filters) {
+    it(`keeps joined summary totals identical for ${name}`, async (context) => {
+      const user = await db.query.user.findFirst();
+      if (!user) {
+        context.skip();
+        return;
+      }
+
+      const parsed = transactionViewSchema.parse(filter);
+      const [joined, unjoined] = await Promise.all([
+        db
+          .select(buildTransactionSummarySelection(category.treatAsIncome))
+          .from(transaction)
+          .leftJoin(category, eq(transaction.categoryId, category.id))
+          .where(buildTransactionWhere(user.id, parsed, category)),
+        db
+          .select(buildTransactionSummarySelection())
+          .from(transaction)
+          .where(buildTransactionWhere(user.id, parsed)),
+      ]);
+
+      expect(joined).toEqual(unjoined);
+    });
+  }
 });
