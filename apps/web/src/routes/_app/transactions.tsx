@@ -46,10 +46,10 @@ export const Route = createFileRoute("/_app/transactions")({
     return view;
   },
   loader: ({ context: { queryClient }, deps, cause }) => {
-    // Warm the first visit and intent preloads. On this page, let the mounted
-    // query keep the previous rows visible while the new URL's results load.
+    // Start the request during navigation or intent preload. The mounted query
+    // shares it and renders loading or retry controls while it settles.
     if (cause === "stay") return;
-    return queryClient.ensureQueryData(viewQueryOptions(deps));
+    void queryClient.prefetchQuery(viewQueryOptions(deps));
   },
   component: RouteComponent,
 });
