@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { category, merchant, merchantKeyword, transaction } from "@/db/schema";
 import { enqueueSuggestionJobs } from "@/lib/suggestion-queue";
@@ -172,19 +172,20 @@ async function assertOwnedMerchant(userId: string, merchantId: string) {
   return merchantRecord;
 }
 
-function validateReviewAssignment(currentTransaction: {
+function getReviewAssignmentError(currentTransaction: {
   merchantId: string | null;
   categoryId: string | null;
 }) {
   if (!currentTransaction.merchantId && !currentTransaction.categoryId) {
-    throw new Error("Assign a category and merchant before reviewing");
+    return "Assign a category and merchant before reviewing";
   }
   if (!currentTransaction.categoryId) {
-    throw new Error("Assign a category before reviewing");
+    return "Assign a category before reviewing";
   }
   if (!currentTransaction.merchantId) {
-    throw new Error("Assign a merchant before reviewing");
+    return "Assign a merchant before reviewing";
   }
+  return null;
 }
 
 const applyCategoryAssignment = async (
@@ -280,7 +281,8 @@ const setTransactionReviewedForUser = async (
     currentTransaction ??
     (await validateTransactionOwnership(transactionId, userId));
   if (reviewed) {
-    validateReviewAssignment(current);
+    const error = getReviewAssignmentError(current);
+    if (error) throw new Error(error);
   }
   return updateTransactionField(
     transactionId,
@@ -289,6 +291,53 @@ const setTransactionReviewedForUser = async (
     userId,
   );
 };
+
+async function setBulkTransactionReview(
+  userId: string,
+  ids: string[],
+  reviewed: boolean,
+): Promise<BulkTransactionResult> {
+  const updated = await db
+    .update(transaction)
+    .set({ reviewed, updatedAt: new Date() })
+    .where(
+      and(
+        eq(transaction.userId, userId),
+        inArray(transaction.id, ids),
+        // SQL's comparisons also exclude NULL assignments. Check at the point
+        // of the write so a concurrent edit can't leave a newly reviewed row incomplete.
+        reviewed
+          ? sql`${transaction.categoryId} <> '' AND ${transaction.merchantId} <> ''`
+          : undefined,
+      ),
+    )
+    .returning({ id: transaction.id });
+
+  const updatedIds = new Set(updated.map(({ id }) => id));
+  const succeededIds = ids.filter((id) => updatedIds.has(id));
+  const skippedIds = ids.filter((id) => !updatedIds.has(id));
+  if (skippedIds.length === 0) return { succeededIds, failed: [] };
+
+  const skippedRows = await db.query.transaction.findMany({
+    where: inArray(transaction.id, skippedIds),
+    columns: { id: true, userId: true, categoryId: true, merchantId: true },
+  });
+  const skippedById = new Map(skippedRows.map((row) => [row.id, row]));
+  const failed = skippedIds.map((id) => {
+    const row = skippedById.get(id);
+    if (!row) return { id, message: "Transaction not found" };
+    if (row.userId !== userId) {
+      return { id, message: "Unauthorized to update this transaction" };
+    }
+    return {
+      id,
+      message:
+        (reviewed && getReviewAssignmentError(row)) ||
+        "Transaction not found or update failed",
+    };
+  });
+  return { succeededIds, failed };
+}
 
 async function runBulkTransactionAction(
   ids: string[],
@@ -571,24 +620,37 @@ export const transactionsRouter = {
             if (ruleWhere) where = ruleWhere;
           }
           const offset = (input.page - 1) * input.pageSize;
+          const orderBy = [
+            ...buildTransactionOrderBy(input.sort),
+            asc(transaction.id),
+          ];
 
-          const [{ count }] = await db
-            .select({ count: sql<number>`count(*)` })
+          // Page over the transaction table first so skipped rows never need
+          // to load their merchants, categories, or suggestions.
+          const pageIds = db
+            .select({ id: transaction.id })
             .from(transaction)
-            .where(where);
+            .where(where)
+            .orderBy(...orderBy)
+            .limit(input.pageSize)
+            .offset(offset);
 
-          const viewTransactions = await db.query.transaction.findMany({
-            where,
-            orderBy: buildTransactionOrderBy(input.sort),
-            with: {
-              merchant: true,
-              category: { with: { parentCategory: true } },
-              suggestedCategory: true,
-              suggestedMerchant: true,
-            },
-            limit: input.pageSize,
-            offset,
-          });
+          const [[{ count }], viewTransactions] = await Promise.all([
+            db
+              .select({ count: sql<number>`count(*)` })
+              .from(transaction)
+              .where(where),
+            db.query.transaction.findMany({
+              where: inArray(transaction.id, pageIds),
+              orderBy,
+              with: {
+                merchant: true,
+                category: { with: { parentCategory: true } },
+                suggestedCategory: true,
+                suggestedMerchant: true,
+              },
+            }),
+          ]);
 
           const total = Number(count);
           return {
@@ -613,7 +675,7 @@ export const transactionsRouter = {
         async () => {
           const userId = context.session.user.id;
           const { ruleId, ...filterInput } = input;
-          let where = buildTransactionWhere(userId, filterInput);
+          let where = buildTransactionWhere(userId, filterInput, category);
           if (ruleId) {
             const matchedIds = await getRuleMatchedTransactionIds(
               userId,
@@ -638,8 +700,9 @@ export const transactionsRouter = {
 
           // Aggregate in SQL over the full filtered set; never page rows into JS.
           const [row] = await db
-            .select(buildTransactionSummarySelection())
+            .select(buildTransactionSummarySelection(category.treatAsIncome))
             .from(transaction)
+            .leftJoin(category, eq(transaction.categoryId, category.id))
             .where(where);
 
           return computeTransactionSummaryFromAggregate(
@@ -767,12 +830,12 @@ export const transactionsRouter = {
     )
     .handler(async ({ input, context }) => {
       return withErrorHandling(
-        async () => {
-          const userId = context.session.user.id;
-          return runBulkTransactionAction(input.ids, (id) =>
-            setTransactionReviewedForUser(userId, id, input.reviewed),
-          );
-        },
+        () =>
+          setBulkTransactionReview(
+            context.session.user.id,
+            input.ids,
+            input.reviewed,
+          ),
         "Error updating transaction review state",
         context.session?.user?.id,
       );

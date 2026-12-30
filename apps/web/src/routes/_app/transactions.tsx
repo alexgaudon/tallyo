@@ -45,8 +45,12 @@ export const Route = createFileRoute("/_app/transactions")({
     const { create: _create, transaction: _transaction, ...view } = search;
     return view;
   },
-  loader: ({ context: { queryClient }, deps }) =>
-    queryClient.ensureQueryData(viewQueryOptions(deps)),
+  loader: ({ context: { queryClient }, deps, cause }) => {
+    // Start the request during navigation or intent preload. The mounted query
+    // shares it and renders loading or retry controls while it settles.
+    if (cause === "stay") return;
+    void queryClient.prefetchQuery(viewQueryOptions(deps));
+  },
   component: RouteComponent,
 });
 
@@ -83,6 +87,7 @@ function RouteComponent() {
         transaction: prev.transaction,
       }),
       replace: options?.replace ?? false,
+      resetScroll: false,
     });
   };
 
@@ -108,8 +113,11 @@ function RouteComponent() {
                   <span className="text-sm">Add transaction</span>
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-[620px]">
-                <DialogHeader>
+              <DialogContent
+                className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[620px]"
+                closeButtonClassName="max-sm:flex max-sm:size-11 max-sm:items-center max-sm:justify-center"
+              >
+                <DialogHeader className="max-sm:pr-11">
                   <DialogTitle>Create new transaction</DialogTitle>
                   <DialogDescription>
                     Add a new transaction to your records.
@@ -122,7 +130,11 @@ function RouteComponent() {
         />
 
         <div className={cn(pageContentWidth, "space-y-6 py-5 sm:py-6")}>
-          <LedgerView view={search} onViewChange={handleViewChange} />
+          <LedgerView
+            view={search}
+            onViewChange={handleViewChange}
+            onAddTransaction={() => setIsCreateFormOpen(true)}
+          />
         </div>
       </div>
     </EntityPickerProvider>

@@ -80,6 +80,8 @@ export function viewQueryOptions(
 ) {
   return orpc.transactions.getView.queryOptions({
     input: viewToInput(search, scope),
+    // Share the route loader's result with the observer that mounts after it.
+    staleTime: 2_000,
     placeholderData: keepPreviousData,
   });
 }
@@ -91,6 +93,7 @@ export function viewSummaryQueryOptions(
 ) {
   return orpc.transactions.getViewSummary.queryOptions({
     input: viewToFilter(search, scope),
+    staleTime: 2_000,
     placeholderData: keepPreviousData,
   });
 }

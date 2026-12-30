@@ -1,6 +1,7 @@
 import type { Context as HonoContext } from "hono";
 import { getSession } from "./auth";
 import { parseSessionToken } from "./cookies";
+import type { RequestTimings } from "./request-timings";
 
 export type CreateContextOptions = {
   context: HonoContext;
@@ -22,4 +23,6 @@ export async function createContext({ context }: CreateContextOptions) {
   };
 }
 
-export type Context = Awaited<ReturnType<typeof createContext>>;
+export type Context = Awaited<ReturnType<typeof createContext>> & {
+  timings?: RequestTimings;
+};

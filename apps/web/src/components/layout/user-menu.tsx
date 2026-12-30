@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { signOut, useSession } from "@/lib/auth-client";
 import { settingsNavItem } from "@/lib/nav";
-import { queryClient } from "@/utils/orpc";
 
 interface UserMenuProps {
   align?: "start" | "end";
@@ -32,8 +31,7 @@ export function UserMenu({ align = "end" }: UserMenuProps) {
 
   const handleSignOut = async () => {
     await signOut();
-    queryClient.invalidateQueries({ queryKey: ["session"] });
-    navigate({ to: "/" });
+    await navigate({ to: "/" });
   };
 
   return (
@@ -42,7 +40,7 @@ export function UserMenu({ align = "end" }: UserMenuProps) {
         <button
           type="button"
           aria-label="Account menu"
-          className="flex h-9 w-9 items-center justify-center rounded-full ring-1 ring-glass-border transition-all hover:ring-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-11 items-center lg:size-9 justify-center rounded-full ring-1 ring-glass-border transition-all hover:ring-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Avatar className="h-8 w-8">
             {session.user.image ? (

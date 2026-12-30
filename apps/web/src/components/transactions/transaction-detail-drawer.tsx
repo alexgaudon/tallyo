@@ -509,7 +509,11 @@ export function TransactionDetailDrawer({
             aria-keyshortcuts="R"
             className="w-full sm:w-auto"
           >
-            {isReviewBusy ? "Reviewing..." : "Mark as reviewed"}
+            {isReviewBusy
+              ? "Reviewing..."
+              : reviewNavigation
+                ? "Review and continue"
+                : "Mark as reviewed"}
             <ShortcutKey>R</ShortcutKey>
           </Button>
         )}

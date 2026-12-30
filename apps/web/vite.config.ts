@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
@@ -6,6 +7,7 @@ import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
+import { buildReloadNavigation } from "./src/lib/build-recovery";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -33,7 +35,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: lazyPlugins(() => [
       tailwindcss(),
-      TanStackRouterVite({}),
+      TanStackRouterVite({ autoCodeSplitting: true }),
       react(),
       VitePWA({
         strategies: "generateSW",
@@ -41,6 +43,22 @@ export default defineConfig(({ mode }) => {
         // Registration happens via the `virtual:pwa-register` module in
         // `src/main.tsx`, so the plugin must not inject its own script tag.
         injectRegister: false,
+        integration: {
+          async beforeBuildServiceWorker({ outDir, workbox }) {
+            // Precache the scripts in the HTML shell. Fetch split routes and
+            // other optional scripts on demand, including on the first install.
+            const html = await readFile(
+              path.join(workbox.globDirectory ?? outDir, "index.html"),
+              "utf8",
+            );
+            workbox.globPatterns?.push(
+              ...Array.from(
+                html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g),
+                ([, file]) => file,
+              ),
+            );
+          },
+        },
         includeAssets: [
           "favicon.ico",
           "apple-touch-icon-180x180.png",
@@ -69,12 +87,36 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
+          globPatterns: [
+            "**/*.{css,html,svg,png,ico,woff2}",
+            "**/workbox-window*.js",
+          ],
           navigateFallback: "index.html",
-          // Data endpoints must always hit the network, never the cache.
-          navigateFallbackDenylist: [/^\/api\//, /^\/rpc\//, /^\/mcp/],
+          // Data endpoints and explicit build recovery must hit the network.
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/rpc\//,
+            /^\/mcp/,
+            buildReloadNavigation,
+          ],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
+            {
+              urlPattern: ({ sameOrigin, url, request }) =>
+                sameOrigin &&
+                url.pathname.startsWith("/assets/") &&
+                url.pathname.endsWith(".js") &&
+                request.destination === "script",
+              handler: "CacheFirst",
+              options: {
+                cacheName: "tallyo-scripts",
+                cacheableResponse: { statuses: [200] },
+                expiration: {
+                  maxEntries: 100,
+                  maxAgeSeconds: 30 * 24 * 60 * 60,
+                },
+              },
+            },
             {
               // Geist Mono is loaded from jsDelivr; keep it offline-capable.
               urlPattern: ({ url }) =>
@@ -142,7 +184,6 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
-      chunkSizeWarningLimit: 1000, // Increase warning limit to 1MB
       // Enable source maps for debugging
       sourcemap: false,
       // Optimize dependencies
@@ -153,36 +194,21 @@ export default defineConfig(({ mode }) => {
       minify: "esbuild",
       // Target modern browsers for better tree-shaking
       target: "esnext",
-      // Enable code splitting
       rollupOptions: {
         output: {
-          // Split vendor chunks. Rolldown only supports the function form of
-          // manualChunks, so the previous object mapping lives here as a
-          // matcher over the resolved module id.
+          // Keep core libraries independently cacheable across app updates.
+          // Let Rolldown place feature dependencies with the routes that use them.
           manualChunks(id) {
-            if (!id.includes("node_modules")) return;
-            const mod = id.slice(id.lastIndexOf("node_modules/") + 13);
-            if (mod.startsWith("react/") || mod.startsWith("react-dom/")) {
-              return "vendor";
+            if (/[/]node_modules[/](?:react|react-dom|scheduler)[/]/.test(id)) {
+              return "react";
             }
             if (
-              mod.startsWith("@tanstack/react-router") ||
-              mod.startsWith("@tanstack/react-query")
+              /[/]node_modules[/]@tanstack[/](?:react-)?(?:query|router)(?:-core)?[/]/.test(
+                id,
+              )
             ) {
               return "tanstack";
             }
-            if (mod.startsWith("@radix-ui/")) return "radix";
-            if (mod.startsWith("lucide-react")) return "icons";
-            if (
-              mod.startsWith("react-hook-form") ||
-              mod.startsWith("@hookform/") ||
-              mod.startsWith("zod")
-            ) {
-              return "forms";
-            }
-            if (mod.startsWith("date-fns")) return "dates";
-            if (mod.startsWith("@orpc/")) return "orpc";
-            return;
           },
         },
       },

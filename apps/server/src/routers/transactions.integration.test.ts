@@ -137,23 +137,53 @@ describe.skipIf(!hasDatabase)("transaction bulk operations (Postgres)", () => {
     const incomplete = await createTestTransaction(userA, {
       reviewed: false,
     });
+    const missingCategory = await createTestTransaction(userA, {
+      merchantId: merA.id,
+    });
+    const missingMerchant = await createTestTransaction(userA, {
+      categoryId: catA.id,
+    });
+    const secondComplete = await createTestTransaction(userA, {
+      categoryId: catA.id,
+      merchantId: merA.id,
+    });
     const foreign = await createTestTransaction(userB, { reviewed: false });
 
     const clientA = clientFor(userA);
     const result = await clientA.transactions.bulkUpdateTransactionReviewed({
-      ids: [complete.id, incomplete.id, foreign.id, "missing-id"],
+      ids: [
+        secondComplete.id,
+        incomplete.id,
+        foreign.id,
+        "missing-id",
+        missingCategory.id,
+        complete.id,
+        missingMerchant.id,
+        secondComplete.id,
+      ],
       reviewed: true,
     });
 
-    expect(result.succeededIds).toEqual([complete.id]);
-    expect(result.failed.map((entry) => entry.id)).toEqual([
-      incomplete.id,
-      foreign.id,
-      "missing-id",
+    expect(result.succeededIds).toEqual([secondComplete.id, complete.id]);
+    expect(result.failed).toEqual([
+      {
+        id: incomplete.id,
+        message: "Assign a category and merchant before reviewing",
+      },
+      {
+        id: foreign.id,
+        message: "Unauthorized to update this transaction",
+      },
+      { id: "missing-id", message: "Transaction not found" },
+      {
+        id: missingCategory.id,
+        message: "Assign a category before reviewing",
+      },
+      {
+        id: missingMerchant.id,
+        message: "Assign a merchant before reviewing",
+      },
     ]);
-    expect(result.failed[0]!.message).toContain("Assign a category");
-    expect(result.failed[1]!.message).toContain("Unauthorized");
-    expect(result.failed[2]!.message).toBe("Transaction not found");
 
     const refreshed = await db.query.transaction.findMany({
       where: inArray(transaction.id, [complete.id, incomplete.id, foreign.id]),
@@ -342,6 +372,56 @@ describe.skipIf(!hasDatabase)("transaction bulk operations (Postgres)", () => {
     await expect(
       clientA.transactions.bulkDeleteTransactions({ ids: tooManyIds }),
     ).rejects.toThrow();
+  });
+
+  it("keeps pages stable across tied amounts and hydrates only matching rows", async () => {
+    const userA = await createTestUser("a");
+    const userB = await createTestUser("b");
+    const cat = await createTestCategory(userA, "Groceries");
+    const mer = await createTestMerchant(userA, "Shop");
+    const matches = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        createTestTransaction(userA, {
+          transactionDetails: "Coffee",
+          categoryId: cat.id,
+          merchantId: mer.id,
+          suggestedCategoryId: cat.id,
+          suggestedMerchantId: mer.id,
+        }),
+      ),
+    );
+    await createTestTransaction(userA, { transactionDetails: "Tea" });
+    await createTestTransaction(userB, { transactionDetails: "Coffee" });
+
+    const client = clientFor(userA);
+    const expectedIds = matches.map((row) => row.id).sort();
+    for (const sort of ["date", "amount"] as const) {
+      const filter = {
+        text: "Coffee",
+        side: "expense",
+        pageSize: 2,
+        sort,
+      } as const;
+      const first = await client.transactions.getView({ ...filter, page: 1 });
+      const second = await client.transactions.getView({ ...filter, page: 2 });
+      const empty = await client.transactions.getView({ ...filter, page: 3 });
+      expect(first.transactions.map((row) => row.id)).toEqual(
+        expectedIds.slice(0, 2),
+      );
+      expect(second.transactions.map((row) => row.id)).toEqual(
+        expectedIds.slice(2),
+      );
+      expect(second.transactions[0]).toMatchObject({
+        category: { id: cat.id },
+        merchant: { id: mer.id },
+        suggestedCategory: { id: cat.id },
+        suggestedMerchant: { id: mer.id },
+      });
+      expect(empty).toMatchObject({
+        transactions: [],
+        pagination: { total: 3, totalPages: 2, page: 3 },
+      });
+    }
   });
 
   it("aggregates full filtered totals in SQL with transfer and refund semantics", async () => {

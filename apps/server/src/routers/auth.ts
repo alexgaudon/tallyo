@@ -6,6 +6,8 @@ import {
 } from "../lib/auth";
 import { parseSessionToken } from "../lib/cookies";
 import { publicProcedure } from "../lib/orpc";
+import { readUserMeta } from "./meta";
+import { readUserSettings } from "./settings";
 
 export const authRouter = {
   hasUsers: publicProcedure.handler(async () => {
@@ -27,6 +29,18 @@ export const authRouter = {
         expiresAt: context.session.expiresAt.toISOString(),
       },
     };
+  }),
+
+  bootstrap: publicProcedure.handler(async ({ context }) => {
+    if (!context.session) return null;
+
+    const { user, expiresAt } = context.session;
+    const [settings, meta] = await Promise.all([
+      readUserSettings(user.id),
+      readUserMeta(user.id),
+    ]);
+
+    return { user, expiresAt: expiresAt.toISOString(), settings, meta };
   }),
 
   signOut: publicProcedure.handler(async ({ context }) => {

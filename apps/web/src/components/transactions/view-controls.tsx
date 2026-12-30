@@ -137,6 +137,7 @@ interface ViewControlsProps {
   onViewChange?: (next: ViewSearch) => void;
   /** Full filtered result count, when the caller has already loaded the view. */
   resultCount?: number;
+  isUpdating?: boolean;
   /** Contextual bulk action controls, shown while rows are selected. */
   bulk?: ReactNode;
   selectedCount?: number;
@@ -153,6 +154,7 @@ export function ViewControls({
   view,
   onViewChange,
   resultCount,
+  isUpdating,
   bulk,
   selectedCount,
   bulkLabel,
@@ -178,6 +180,7 @@ export function ViewControls({
         onUpdate={(updates) => onViewChange(updateViewSearch(view, updates))}
         onClear={() => onViewChange(clearedViewSearch(view))}
         resultCount={resultCount}
+        isUpdating={isUpdating}
         bulk={bulk}
         selectedCount={selectedCount}
         bulkLabel={bulkLabel}
@@ -254,6 +257,7 @@ interface TransactionsToolbarProps {
   onUpdate: (updates: Partial<ViewSearch>) => void;
   onClear: () => void;
   resultCount?: number;
+  isUpdating?: boolean;
   bulk?: ReactNode;
   selectedCount?: number;
   bulkLabel?: ReactNode;
@@ -270,6 +274,7 @@ function TransactionsToolbar({
   onUpdate,
   onClear,
   resultCount,
+  isUpdating = false,
   bulk,
   selectedCount,
   bulkLabel,
@@ -396,18 +401,39 @@ function TransactionsToolbar({
     setMaxInput(search.max !== undefined ? String(search.max) : "");
   }, [search.max]);
 
+  const isMobile = useIsMobile();
+  const activeFilters =
+    chips.length > 0 ? (
+      <div
+        aria-label="Active filters"
+        className="flex min-w-0 flex-wrap items-center gap-1.5"
+      >
+        {chips.map((chip) => (
+          <FilterChip
+            key={chip.key}
+            label={chip.label}
+            removeLabel={`Remove ${chip.label}`}
+            onRemove={() => onUpdate(chip.clear)}
+          />
+        ))}
+      </div>
+    ) : null;
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <ManagementToolbar
         search={
-          <ManagementToolbarSearch
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Search transactions, notes, or IDs..."
-            className="pl-9"
-            aria-label="Search transactions"
-            aria-keyshortcuts="/"
-          />
+          <div className="flex min-w-0 flex-col gap-2">
+            <ManagementToolbarSearch
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Search transactions, notes, or IDs..."
+              className="pl-9"
+              aria-label="Search transactions"
+              aria-keyshortcuts="/"
+            />
+            {isMobile && activeFilters}
+          </div>
         }
         filters={
           <>
@@ -488,9 +514,13 @@ function TransactionsToolbar({
           </Select>
         }
         count={
-          resultCount !== undefined
-            ? `${resultCount} ${resultCount === 1 ? "result" : "results"}`
-            : undefined
+          <span role="status">
+            {isUpdating
+              ? "Updating…"
+              : resultCount !== undefined
+                ? `${resultCount} ${resultCount === 1 ? "result" : "results"}`
+                : null}
+          </span>
         }
         actions={
           hasActiveViewFilters(search) ? (
@@ -510,21 +540,7 @@ function TransactionsToolbar({
         selectedCount={selectedCount}
         bulkLabel={bulkLabel}
       />
-      {chips.length > 0 ? (
-        <div
-          aria-label="Active filters"
-          className="flex min-w-0 flex-wrap items-center gap-1.5"
-        >
-          {chips.map((chip) => (
-            <FilterChip
-              key={chip.key}
-              label={chip.label}
-              removeLabel={`Remove ${chip.label}`}
-              onRemove={() => onUpdate(chip.clear)}
-            />
-          ))}
-        </div>
-      ) : null}
+      {!isMobile && activeFilters}
     </div>
   );
 }

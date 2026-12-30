@@ -34,6 +34,7 @@ import {
   transactionViewFilterSchema,
 } from "@/lib/transaction-view";
 import { protectedProcedure } from "../lib/orpc";
+import { measurePhase } from "../lib/request-timings";
 import {
   formatCalendarDate,
   inclusiveCalendarDays,
@@ -58,6 +59,8 @@ const categoryDataSchema = dateRangeSchema.extend({
 });
 
 type StatsDateRange = { from?: string; to?: string };
+
+const joinedSide = effectiveSideExpression(category.treatAsIncome);
 
 /**
  * The dashboard's historical scope: reviewed transactions that count toward
@@ -218,41 +221,27 @@ async function getWindowAverages(
       : []),
   );
 
-  const [sideRows, txRows] = await Promise.all([
-    db
-      .select({
-        incomeAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'income'), 0)`,
-        expenseAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'expense'), 0)`,
-        incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'income')`,
-        expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'expense')`,
-      })
-      .from(transaction)
-      .innerJoin(category, eq(transaction.categoryId, category.id))
-      .where(and(baseWhere, eq(category.hideFromInsights, false)))
-      .groupBy(
-        sql`EXTRACT(YEAR FROM ${transaction.date})`,
-        sql`EXTRACT(MONTH FROM ${transaction.date})`,
-      ),
-    db
-      .select({ cnt: count() })
-      .from(transaction)
-      .innerJoin(category, eq(transaction.categoryId, category.id))
-      .where(and(baseWhere, eq(category.hideFromInsights, false)))
-      .groupBy(
-        sql`EXTRACT(YEAR FROM ${transaction.date})`,
-        sql`EXTRACT(MONTH FROM ${transaction.date})`,
-      ),
-  ]);
+  const sideRows = await db
+    .select({
+      incomeAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'income'), 0)`,
+      expenseAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'expense'), 0)`,
+      incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${joinedSide} = 'income')`,
+      expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${joinedSide} = 'expense')`,
+      transactionCount: count(),
+    })
+    .from(transaction)
+    .innerJoin(category, eq(transaction.categoryId, category.id))
+    .where(and(baseWhere, eq(category.hideFromInsights, false)))
+    .groupBy(
+      sql`EXTRACT(YEAR FROM ${transaction.date})`,
+      sql`EXTRACT(MONTH FROM ${transaction.date})`,
+    );
 
   // Months that contain at least one transaction for each side.
   const incomeMonths = sideRows.filter((r) => Number(r.incomeCount) > 0);
   const expenseMonths = sideRows.filter((r) => Number(r.expenseCount) > 0);
 
-  if (
-    incomeMonths.length === 0 &&
-    expenseMonths.length === 0 &&
-    txRows.length === 0
-  ) {
+  if (sideRows.length === 0) {
     return null;
   }
 
@@ -269,12 +258,10 @@ async function getWindowAverages(
     avgIncome: incomeMonths.length > 0 ? sumIncome / incomeMonths.length : 0,
     avgExpense:
       expenseMonths.length > 0 ? sumExpense / expenseMonths.length : 0,
-    avgTxCount:
-      txRows.length > 0
-        ? Math.round(
-            txRows.reduce((a, r) => a + Number(r.cnt ?? 0), 0) / txRows.length,
-          )
-        : 0,
+    avgTxCount: Math.round(
+      sideRows.reduce((total, row) => total + row.transactionCount, 0) /
+        sideRows.length,
+    ),
   };
 }
 
@@ -316,21 +303,26 @@ async function computeStats(
     db.select({ count: count() }).from(transaction).where(viewWhere),
     db
       .select({
-        incomeAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'income'), 0)`,
-        expenseAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'expense'), 0)`,
-        incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'income')`,
-        expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'expense')`,
+        incomeAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'income'), 0)`,
+        expenseAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'expense'), 0)`,
+        incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${joinedSide} = 'income')`,
+        expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${joinedSide} = 'expense')`,
       })
       .from(transaction)
       .innerJoin(category, eq(transaction.categoryId, category.id))
-      .where(and(viewWhere, eq(category.hideFromInsights, false))),
+      .where(
+        and(
+          buildTransactionWhere(userId, filter, category),
+          eq(category.hideFromInsights, false),
+        ),
+      ),
     db
       .select({
         month: sql<string>`TO_CHAR(${transaction.date}, 'YYYY-MM')`,
-        incomeAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'income'), 0)`,
-        expenseAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'expense'), 0)`,
-        incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'income')`,
-        expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'expense')`,
+        incomeAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'income'), 0)`,
+        expenseAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'expense'), 0)`,
+        incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${joinedSide} = 'income')`,
+        expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${joinedSide} = 'expense')`,
       })
       .from(transaction)
       .innerJoin(category, eq(transaction.categoryId, category.id))
@@ -338,7 +330,11 @@ async function computeStats(
         and(
           // Monthly averages intentionally span all time, so the range is
           // dropped while every other filter still applies.
-          buildTransactionWhere(userId, { ...filter, range: undefined }),
+          buildTransactionWhere(
+            userId,
+            { ...filter, range: undefined },
+            category,
+          ),
           eq(category.hideFromInsights, false),
         ),
       )
@@ -543,16 +539,20 @@ async function computeStats(
   };
 }
 
-async function computeCategoryData(
+async function computeCategoryTotals(
   userId: string,
   filter: TransactionViewFilter,
-  income: boolean,
+  side?: "income" | "expense",
 ) {
-  const treatAsIncome = income;
-  const viewWhere = buildTransactionWhere(userId, { ...filter, side: "all" });
+  const viewWhere = buildTransactionWhere(
+    userId,
+    { ...filter, side: "all" },
+    category,
+  );
 
   const result = await db
     .select({
+      side: joinedSide,
       amount: sum(transaction.amount),
       transactionCount: count(),
       category: {
@@ -568,10 +568,13 @@ async function computeCategoryData(
       and(
         viewWhere,
         eq(category.hideFromInsights, false),
-        sql`${effectiveSideExpression()} = ${treatAsIncome ? "income" : "expense"}`,
+        side
+          ? eq(joinedSide, side)
+          : inArray(joinedSide, ["income", "expense"]),
       ),
     )
     .groupBy(
+      joinedSide,
       category.id,
       category.name,
       category.icon,
@@ -579,9 +582,13 @@ async function computeCategoryData(
     )
     .orderBy(desc(sum(transaction.amount)));
 
-  const parentCategoryIds = result
-    .map((item) => item.category.parentCategoryId)
-    .filter(Boolean) as string[];
+  const parentCategoryIds = [
+    ...new Set(
+      result
+        .map((item) => item.category.parentCategoryId)
+        .filter((id) => id !== null),
+    ),
+  ];
 
   const parentCategories =
     parentCategoryIds.length > 0
@@ -610,18 +617,14 @@ async function computeCategoryData(
     parentCategories.map((parent) => [parent.id, parent]),
   );
 
-  return result
-    .map((item) => ({
-      amount: treatAsIncome
-        ? Number(item.amount ?? 0)
-        : -Number(item.amount ?? 0),
+  const rows = result.map((item) => {
+    const treatAsIncome = item.side === "income";
+    return {
+      net: BigInt(item.amount ?? 0),
       count: Number(item.transactionCount ?? 0),
       category: {
-        id: item.category.id,
-        name: item.category.name,
-        icon: item.category.icon,
+        ...item.category,
         userId,
-        parentCategoryId: item.category.parentCategoryId,
         treatAsIncome,
         hideFromInsights: false,
         createdAt: new Date(),
@@ -630,8 +633,28 @@ async function computeCategoryData(
           ? (parentCategoryMap.get(item.category.parentCategoryId) ?? null)
           : null,
       },
-    }))
-    .filter((item) => item.amount > 0);
+    };
+  });
+  const categoryData = [];
+  const incomeCategoryData = [];
+  let netIncome = 0n;
+  for (const { net, count, category } of rows) {
+    if (category.treatAsIncome) {
+      // The cash-flow income total includes refunds even when the category's
+      // net drops below zero and the category is hidden from the breakdown.
+      netIncome += net;
+      if (net > 0n)
+        incomeCategoryData.push({ amount: Number(net), count, category });
+    } else if (net < 0n) {
+      categoryData.push({ amount: -Number(net), count, category });
+    }
+  }
+
+  return {
+    categoryData,
+    incomeCategoryData,
+    totalIncome: Math.abs(Number(netIncome)),
+  };
 }
 
 async function computeMerchantStats(
@@ -650,9 +673,9 @@ async function computeMerchantStats(
     .innerJoin(category, eq(transaction.categoryId, category.id))
     .where(
       and(
-        buildTransactionWhere(userId, { ...filter, side: "all" }),
+        buildTransactionWhere(userId, { ...filter, side: "all" }, category),
         eq(category.hideFromInsights, false),
-        sql`${effectiveSideExpression()} = 'expense'`,
+        sql`${joinedSide} = 'expense'`,
       ),
     )
     .groupBy(merchant.id, merchant.name)
@@ -683,9 +706,9 @@ async function computeTransactionStats(
     .leftJoin(category, eq(transaction.categoryId, category.id))
     .where(
       and(
-        buildTransactionWhere(userId, { ...filter, side: "all" }),
+        buildTransactionWhere(userId, { ...filter, side: "all" }, category),
         and(
-          sql`${effectiveSideExpression()} = 'expense'`,
+          sql`${joinedSide} = 'expense'`,
           or(isNull(category.id), eq(category.hideFromInsights, false)),
         ),
       ),
@@ -694,103 +717,14 @@ async function computeTransactionStats(
     .limit(5);
 }
 
-async function computeSankeyData(
-  userId: string,
-  filter: TransactionViewFilter,
-) {
-  const viewWhere = buildTransactionWhere(userId, { ...filter, side: "all" });
-
-  // Get total income
-  const incomeResult = await db
-    .select({ amount: sum(transaction.amount) })
-    .from(transaction)
-    .innerJoin(category, eq(transaction.categoryId, category.id))
-    .where(
-      and(
-        viewWhere,
-        sql`${effectiveSideExpression()} = 'income'`,
-        eq(category.hideFromInsights, false),
-      ),
-    );
-
-  const totalIncome = Math.abs(Number(incomeResult[0]?.amount ?? 0));
-
-  // Get expenses by category
-  const expenseResult = await db
-    .select({
-      amount: sum(transaction.amount),
-      category: {
-        id: category.id,
-        name: category.name,
-        icon: category.icon,
-        parentCategoryId: category.parentCategoryId,
-      },
-    })
-    .from(transaction)
-    .innerJoin(category, eq(transaction.categoryId, category.id))
-    .where(
-      and(
-        viewWhere,
-        sql`${effectiveSideExpression()} = 'expense'`,
-        eq(category.hideFromInsights, false),
-      ),
-    )
-    .groupBy(
-      category.id,
-      category.name,
-      category.icon,
-      category.parentCategoryId,
-    );
-
-  // Fetch parent categories for categories that have them
-  const parentCategoryIds = expenseResult
-    .map((item) => item.category.parentCategoryId)
-    .filter(Boolean) as string[];
-
-  const parentCategories =
-    parentCategoryIds.length > 0
-      ? await db
-          .select({
-            id: category.id,
-            name: category.name,
-            icon: category.icon,
-            userId: category.userId,
-            parentCategoryId: category.parentCategoryId,
-            treatAsIncome: category.treatAsIncome,
-            hideFromInsights: category.hideFromInsights,
-            createdAt: category.createdAt,
-            updatedAt: category.updatedAt,
-          })
-          .from(category)
-          .where(
-            and(
-              eq(category.userId, userId),
-              inArray(category.id, parentCategoryIds),
-            ),
-          )
-      : [];
-
-  const parentCategoryMap = new Map(
-    parentCategories.map((parent) => [parent.id, parent]),
-  );
-
-  // Transform expense data with parent category info
-  const expensesByCategory = expenseResult
-    .map((item) => ({
-      amount: -Number(item.amount ?? 0),
-      category: {
-        ...item.category,
-        userId,
-        treatAsIncome: false,
-        hideFromInsights: false,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        parentCategory: item.category.parentCategoryId
-          ? (parentCategoryMap.get(item.category.parentCategoryId) ?? null)
-          : null,
-      },
-    }))
-    .filter((item) => item.amount > 0);
+function computeSankeyData({
+  totalIncome,
+  categoryData,
+}: Awaited<ReturnType<typeof computeCategoryTotals>>) {
+  const expensesByCategory = categoryData.map(({ amount, category }) => ({
+    amount,
+    category,
+  }));
 
   // Calculate total expenses
   const totalExpenses = expensesByCategory.reduce(
@@ -836,29 +770,21 @@ async function computePeriodComparison(
     range: { from: prevFrom, to: prevTo },
   });
 
-  const [income, expenses, txCount, categories, merchants] = await Promise.all([
+  const joinedPrevWhere = buildTransactionWhere(
+    userId,
+    { ...filter, side: "all", range: { from: prevFrom, to: prevTo } },
+    category,
+  );
+
+  const [totals, txCount, categories, merchants] = await Promise.all([
     db
-      .select({ amount: sum(transaction.amount) })
+      .select({
+        income: sql<string>`SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'income')`,
+        expenses: sql<string>`SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'expense')`,
+      })
       .from(transaction)
       .innerJoin(category, eq(transaction.categoryId, category.id))
-      .where(
-        and(
-          prevWhere,
-          sql`${effectiveSideExpression()} = 'income'`,
-          eq(category.hideFromInsights, false),
-        ),
-      ),
-    db
-      .select({ amount: sum(transaction.amount) })
-      .from(transaction)
-      .innerJoin(category, eq(transaction.categoryId, category.id))
-      .where(
-        and(
-          prevWhere,
-          sql`${effectiveSideExpression()} = 'expense'`,
-          eq(category.hideFromInsights, false),
-        ),
-      ),
+      .where(and(joinedPrevWhere, eq(category.hideFromInsights, false))),
     db.select({ count: count() }).from(transaction).where(prevWhere),
     db
       .select({
@@ -869,8 +795,8 @@ async function computePeriodComparison(
       .innerJoin(category, eq(transaction.categoryId, category.id))
       .where(
         and(
-          prevWhere,
-          sql`${effectiveSideExpression()} = 'expense'`,
+          joinedPrevWhere,
+          sql`${joinedSide} = 'expense'`,
           eq(category.hideFromInsights, false),
         ),
       )
@@ -885,9 +811,9 @@ async function computePeriodComparison(
       .innerJoin(category, eq(transaction.categoryId, category.id))
       .where(
         and(
-          prevWhere,
+          joinedPrevWhere,
           eq(category.hideFromInsights, false),
-          sql`${effectiveSideExpression()} = 'expense'`,
+          sql`${joinedSide} = 'expense'`,
         ),
       )
       .groupBy(merchant.id),
@@ -897,8 +823,8 @@ async function computePeriodComparison(
     hasPrevious: true,
     previousRange: { from: prevFrom, to: prevTo },
     totals: {
-      totalIncome: Math.abs(Number(income[0]?.amount ?? 0)),
-      totalExpenses: Math.abs(Number(expenses[0]?.amount ?? 0)),
+      totalIncome: Math.abs(Number(totals[0]?.income ?? 0)),
+      totalExpenses: Math.abs(Number(totals[0]?.expenses ?? 0)),
       totalTransactions: Number(txCount[0]?.count ?? 0),
     },
     categories: categories.map((row) => ({
@@ -994,21 +920,25 @@ async function computeMonthlyTrend(
   const rows = await db
     .select({
       month: sql<string>`TO_CHAR(${transaction.date}, 'YYYY-MM')`,
-      income: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'income'), 0)`,
-      expenses: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${effectiveSideExpression()} = 'expense'), 0)`,
-      incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'income')`,
-      expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${effectiveSideExpression()} = 'expense')`,
+      income: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'income'), 0)`,
+      expenses: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (WHERE ${joinedSide} = 'expense'), 0)`,
+      incomeCount: sql<number>`COUNT(*) FILTER (WHERE ${joinedSide} = 'income')`,
+      expenseCount: sql<number>`COUNT(*) FILTER (WHERE ${joinedSide} = 'expense')`,
     })
     .from(transaction)
     .innerJoin(category, eq(transaction.categoryId, category.id))
     .where(
       and(
-        buildTransactionWhere(userId, {
-          scope: "insights",
-          reviewState: "reviewed",
-          side: "all",
-          range: { from, to },
-        }),
+        buildTransactionWhere(
+          userId,
+          {
+            scope: "insights",
+            reviewState: "reviewed",
+            side: "all",
+            range: { from, to },
+          },
+          category,
+        ),
         eq(category.hideFromInsights, false),
       ),
     )
@@ -1122,19 +1052,21 @@ export const dashboardRouter = {
   getCategoryData: protectedProcedure
     .input(categoryDataSchema.optional())
     .handler(async ({ context, input }) => {
-      return await computeCategoryData(
+      const totals = await computeCategoryTotals(
         context.session.user.id,
         toInsightsFilter(input || {}),
-        input?.income ?? false,
+        input?.income ? "income" : "expense",
       );
+      return input?.income ? totals.incomeCategoryData : totals.categoryData;
     }),
   getSankeyData: protectedProcedure
     .input(dateRangeSchema.optional())
     .handler(async ({ context, input }) => {
-      return await computeSankeyData(
+      const totals = await computeCategoryTotals(
         context.session.user.id,
         toInsightsFilter(input || {}),
       );
+      return computeSankeyData(totals);
     }),
   getStatsCounts: protectedProcedure
     .input(dateRangeSchema.optional())
@@ -1158,32 +1090,39 @@ export const dashboardRouter = {
       const userId = context.session.user.id;
       const filter = toCanvasFilter(input);
 
-      // Every panel is independent, so compute them concurrently.
+      // Run independent queries concurrently; category breakdowns and the
+      // cash-flow chart share one grouped scan.
       const [
         stats,
-        categoryData,
-        incomeCategoryData,
+        categoryTotals,
         merchantStats,
         transactionStats,
-        sankeyData,
         periodComparison,
       ] = await Promise.all([
-        computeStats(userId, filter),
-        computeCategoryData(userId, filter, false),
-        computeCategoryData(userId, filter, true),
-        computeMerchantStats(userId, filter),
-        computeTransactionStats(userId, filter),
-        computeSankeyData(userId, filter),
-        computePeriodComparison(userId, filter),
+        measurePhase(context.timings, "stats", () =>
+          computeStats(userId, filter),
+        ),
+        measurePhase(context.timings, "categoryTotals", () =>
+          computeCategoryTotals(userId, filter),
+        ),
+        measurePhase(context.timings, "merchants", () =>
+          computeMerchantStats(userId, filter),
+        ),
+        measurePhase(context.timings, "transactions", () =>
+          computeTransactionStats(userId, filter),
+        ),
+        measurePhase(context.timings, "periodComparison", () =>
+          computePeriodComparison(userId, filter),
+        ),
       ]);
 
       return {
         stats,
-        categoryData,
-        incomeCategoryData,
+        categoryData: categoryTotals.categoryData,
+        incomeCategoryData: categoryTotals.incomeCategoryData,
         merchantStats,
         transactionStats,
-        sankeyData,
+        sankeyData: computeSankeyData(categoryTotals),
         periodComparison,
       };
     }),

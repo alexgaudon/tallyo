@@ -9,6 +9,7 @@ import { healthCheck } from "./db";
 import externalApi from "./external-api";
 import { createContext } from "./lib/context";
 import { logger } from "./lib/logger";
+import { measurePhase, type RequestTimings } from "./lib/request-timings";
 import { mcpHandler } from "./mcp/route";
 import { appRouter } from "./routers/index";
 import authRoutes from "./routes/auth";
@@ -19,7 +20,7 @@ const IS_PROD = process.env.NODE_ENV === "production";
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "";
 
 // ---- app ----
-const app = new Hono();
+const app = new Hono<{ Variables: { rpcTimings?: RequestTimings } }>();
 
 // ---- middleware ----
 
@@ -31,20 +32,22 @@ if (process.env.NODE_ENV === "development") {
 }
 
 app.use(async (c, next) => {
-  const start = Date.now();
+  const start = performance.now();
   await next();
-  const ms = Date.now() - start;
+  const ms = Math.round(performance.now() - start);
   if (ms > 100) {
-    logger.warn(
-      `Slow request: ${c.req.method} ${new URL(c.req.url).pathname} - ${ms}ms`,
-      {
-        metadata: {
-          method: c.req.method,
-          url: new URL(c.req.url).pathname,
-          ms,
-        },
-      },
+    const path = c.req.path;
+    const timings = Object.entries(c.get("rpcTimings") ?? {}).map(
+      ([phase, duration]) => `${phase}=${Math.round(duration)}ms`,
     );
+    const breakdown = timings.length ? ` (${timings.join(", ")})` : "";
+    logger.warn(`Slow request: ${c.req.method} ${path} - ${ms}ms${breakdown}`, {
+      metadata: {
+        method: c.req.method,
+        url: path,
+        ms,
+      },
+    });
   }
 });
 
@@ -97,13 +100,19 @@ app.all("/mcp", mcpHandler);
 // ---- RPC ----
 const rpcHandler = new RPCHandler(appRouter);
 app.use("/rpc/*", async (c, next) => {
-  const context = await createContext({ context: c });
+  const timings: RequestTimings = {};
+  c.set("rpcTimings", timings);
+  const context = await measurePhase(timings, "session", () =>
+    createContext({ context: c }),
+  );
 
   try {
-    const { matched, response } = await rpcHandler.handle(c.req.raw, {
-      prefix: "/rpc",
-      context,
-    });
+    const { matched, response } = await measurePhase(timings, "rpc", () =>
+      rpcHandler.handle(c.req.raw, {
+        prefix: "/rpc",
+        context: { ...context, timings },
+      }),
+    );
     if (matched) {
       return c.newResponse(response.body, response);
     }
@@ -155,6 +164,7 @@ if (IS_PROD) {
   app.get("*", async (c) => {
     const url = new URL(c.req.url);
     if (
+      url.pathname.startsWith("/assets/") ||
       url.pathname.startsWith("/api/") ||
       url.pathname.startsWith("/rpc/") ||
       url.pathname === "/mcp"

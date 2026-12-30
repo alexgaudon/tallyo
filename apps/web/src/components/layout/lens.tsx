@@ -1,15 +1,19 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
-import { LedgerView } from "@/components/transactions/ledger-view";
+import Loader from "@/components/loader";
 import { Button } from "@/components/ui/button";
 import { EntityPickerProvider } from "@/components/ui/entity-picker-sheet";
 import type { ViewScope, ViewSearch } from "@/lib/transaction-view";
 import { cn } from "@/lib/utils";
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
+
+const LedgerView = lazy(async () => ({
+  default: (await import("@/components/transactions/ledger-view")).LedgerView,
+}));
 
 function useIsDesktop() {
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -88,9 +92,16 @@ export function TransactionsLens({
   );
 
   const body = (
-    <EntityPickerProvider>
-      <LedgerView view={view} onViewChange={onViewChange} scope={scope} dense />
-    </EntityPickerProvider>
+    <Suspense fallback={<Loader />}>
+      <EntityPickerProvider>
+        <LedgerView
+          view={view}
+          onViewChange={onViewChange}
+          scope={scope}
+          dense
+        />
+      </EntityPickerProvider>
+    </Suspense>
   );
 
   const handleOpenChange = (open: boolean) => {

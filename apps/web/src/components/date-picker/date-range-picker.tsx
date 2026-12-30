@@ -262,7 +262,7 @@ export default function DateRangePicker({
       <div className="flex-1 flex gap-2 sm:gap-1 sm:flex-none">
         <Button
           variant="outline"
-          className="flex-1 h-10 sm:h-10 sm:flex-none sm:w-10"
+          className="h-11 flex-1 sm:h-10 sm:w-10 sm:flex-none"
           aria-label="Previous month"
           title="Previous month"
           onClick={() => navigateMonth("prev")}
@@ -272,7 +272,7 @@ export default function DateRangePicker({
         </Button>
         <Button
           variant="outline"
-          className="flex-1 h-10 sm:h-10 sm:flex-none sm:w-10"
+          className="h-11 flex-1 sm:h-10 sm:w-10 sm:flex-none"
           aria-label="Next month"
           title="Next month"
           onClick={() => navigateMonth("next")}

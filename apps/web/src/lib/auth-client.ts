@@ -1,17 +1,11 @@
-import { ORPCError } from "@orpc/client";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
-import { orpc } from "@/utils/orpc";
+import { orpc, queryClient } from "@/utils/orpc";
 
-export interface Session {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    image: string | null;
-  };
-  expiresAt: string;
-}
+const sessionQueryKey = ["session"] as const;
+export type Session = NonNullable<
+  Awaited<ReturnType<typeof orpc.auth.bootstrap.call>>
+>;
 
 /**
  * Check if users exist in the system
@@ -22,18 +16,16 @@ export async function hasUsers(): Promise<boolean> {
 }
 
 /**
- * Get current session
- */
-export async function getSession(): Promise<Session | null> {
-  const result = await orpc.auth.getSession.call();
-  return result.session;
-}
-
-/**
  * Sign out
  */
 export async function signOut(): Promise<void> {
   await orpc.auth.signOut.call();
+  await queryClient.cancelQueries();
+  queryClient.setQueryData(sessionQueryKey, null);
+  queryClient.removeQueries({
+    predicate: (query) => query.queryKey[0] !== sessionQueryKey[0],
+  });
+  queryClient.getMutationCache().clear();
 }
 
 /**
@@ -45,47 +37,23 @@ export async function initiateDiscordAuth(): Promise<void> {
   window.location.href = `/api/auth/discord/authorize?state=${result.state}`;
 }
 
-export const useSessionFetch = async () => {
-  const session = await getSession();
-  if (!session) return null;
-
-  try {
-    const data = await Promise.all([
-      orpc.meta.getUserMeta.call(),
-      orpc.settings.getUserSettings.call(),
-    ]);
-
-    return {
-      ...session,
-      ...data[1],
-      meta: data[0],
-    };
-  } catch (error) {
-    if (error instanceof ORPCError && error.code === "UNAUTHORIZED") {
-      return null;
-    }
-    // Never return undefined: return minimal session so UI has defined data and can refetch
-    return {
-      ...session,
-      settings: {
-        displayName: null,
-        isDevMode: false,
-        isPrivacyMode: false,
-        webhookUrls: [],
-        payAnchorDate: null,
-      },
-      meta: { unreviewedTransactionCount: 0, earliestTransactionDate: null },
-    };
-  }
-};
-
-export const useSession = () => {
-  return useQuery({
-    queryKey: ["session"],
-    queryFn: useSessionFetch,
-    refetchOnWindowFocus: true,
+export const sessionQueryOptions = () =>
+  queryOptions({
+    queryKey: sessionQueryKey,
+    queryFn: ({ signal }) => orpc.auth.bootstrap.call(undefined, { signal }),
+    staleTime: (query) => {
+      const expiresAt = query.state.data?.expiresAt;
+      return expiresAt
+        ? Math.max(
+            0,
+            Math.min(10_000, Date.parse(expiresAt) - query.state.dataUpdatedAt),
+          )
+        : 10_000;
+    },
+    refetchOnWindowFocus: "always",
   });
-};
+
+export const useSession = () => useQuery(sessionQueryOptions());
 
 export const ensureSession = (isAuthenticated: boolean, from = "/") => {
   if (!isAuthenticated) {

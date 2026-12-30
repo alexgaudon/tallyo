@@ -14,7 +14,11 @@ import { TopNav } from "@/components/layout/top-nav";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
-import { type Session, useSession, useSessionFetch } from "@/lib/auth-client";
+import {
+  type Session,
+  sessionQueryOptions,
+  useSession,
+} from "@/lib/auth-client";
 import type { orpc } from "@/utils/orpc";
 import "../index.css";
 
@@ -29,10 +33,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   component: RootComponent,
   beforeLoad: async ({ context }) => {
     const queryClient = context.queryClient;
-    const session = await queryClient.ensureQueryData({
-      queryKey: ["session"],
-      queryFn: useSessionFetch,
-    });
+    const session = await queryClient.fetchQuery(sessionQueryOptions());
 
     return { auth: session, isAuthenticated: !!session };
   },

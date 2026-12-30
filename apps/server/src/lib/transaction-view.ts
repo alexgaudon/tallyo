@@ -9,10 +9,11 @@ import {
   lte,
   or,
   type SQL,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
-import { transaction } from "@/db/schema";
+import { type category, transaction } from "@/db/schema";
 
 /**
  * Transactions dated further in the future than this are filtered out as likely
@@ -99,15 +100,24 @@ export type TransactionView = z.infer<typeof transactionViewSchema>;
  * Because `flow` and the fallback are honoured here, the ledger's `side` filter
  * and the canvas aggregates derive income/expense identically.
  */
-export const effectiveSideExpression = (): SQL => sql`COALESCE(
-  ${transaction.flow},
-  (
-    SELECT CASE WHEN "c"."treat_as_income" THEN 'income' ELSE 'expense' END
-    FROM "categories" AS "c"
-    WHERE "c"."id" = ${transaction.categoryId}
-  ),
-  'expense'
-)`;
+export function effectiveSideExpression(joinedIncomeFlag?: SQLWrapper): SQL {
+  const categorySide = (flag: SQLWrapper) =>
+    sql`CASE WHEN ${flag} THEN 'income' ELSE 'expense' END`;
+
+  if (joinedIncomeFlag) {
+    return sql`COALESCE(${transaction.flow}, ${categorySide(joinedIncomeFlag)})`;
+  }
+
+  return sql`COALESCE(
+    ${transaction.flow},
+    (
+      SELECT ${categorySide(sql`"c"."treat_as_income"`)}
+      FROM "categories" AS "c"
+      WHERE "c"."id" = ${transaction.categoryId}
+    ),
+    'expense'
+  )`;
+}
 
 const notHiddenFromInsightsSql = () => sql`NOT EXISTS (
   SELECT 1 FROM "categories" AS "c"
@@ -127,8 +137,10 @@ const notHiddenFromInsightsSql = () => sql`NOT EXISTS (
  * - transfers are neither income nor expenses and are excluded from net, while
  *   remaining counted in totalCount/totalAmount for existing consumers.
  */
-export function buildTransactionSummarySelection() {
-  const side = effectiveSideExpression();
+export function buildTransactionSummarySelection(
+  joinedIncomeFlag?: SQLWrapper,
+) {
+  const side = effectiveSideExpression(joinedIncomeFlag);
   return {
     totalCount: sql<number>`count(*)::int`,
     totalAmount: sql<number>`COALESCE(SUM(${transaction.amount}), 0)::bigint`,
@@ -140,13 +152,13 @@ export function buildTransactionSummarySelection() {
 }
 
 /**
- * Builds the WHERE clause for a transaction view. Uses scalar subqueries for
- * category-derived rules so callers can use either `db.select()` (with joins)
- * or the relational query builder without an implicit join requirement.
+ * Builds the WHERE clause for a transaction view. Pass the category columns
+ * when the query already joins them; relational queries can omit the join.
  */
 export function buildTransactionWhere(
   userId: string,
   filter: TransactionViewFilter,
+  joinedCategory?: Pick<typeof category, "treatAsIncome" | "hideFromInsights">,
 ): SQL {
   const conditions: SQL[] = [eq(transaction.userId, userId)];
 
@@ -204,7 +216,9 @@ export function buildTransactionWhere(
   }
 
   if (filter.side && filter.side !== "all") {
-    conditions.push(sql`${effectiveSideExpression()} = ${filter.side}`);
+    conditions.push(
+      sql`${effectiveSideExpression(joinedCategory?.treatAsIncome)} = ${filter.side}`,
+    );
   }
 
   if (filter.scope === "insights") {
@@ -212,7 +226,11 @@ export function buildTransactionWhere(
     conditions.push(
       sql`(${transaction.flow} IS NULL OR ${transaction.flow} <> 'transfer')`,
     );
-    conditions.push(notHiddenFromInsightsSql());
+    conditions.push(
+      joinedCategory
+        ? sql`${joinedCategory.hideFromInsights} IS NOT TRUE`
+        : notHiddenFromInsightsSql(),
+    );
   }
 
   return and(...conditions) as SQL;

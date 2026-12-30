@@ -2,11 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
   useNavigate,
+  useRouter,
   useSearch,
 } from "@tanstack/react-router";
 import { endOfMonth, format, parseISO, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { z } from "zod";
 import { CategoryPieChart } from "@/components/dashboard/category-pie-chart";
@@ -102,6 +103,7 @@ export const Route = createFileRoute("/_app/dashboard")({
 function RouteComponent() {
   const { data: session } = useSession();
   const navigate = useNavigate();
+  const router = useRouter();
   const search = useSearch({ from: "/_app/dashboard" });
   const [showIncome, setShowIncome] = useState(false);
   // Legend percent denominator for the spending breakdown, expenses mode.
@@ -139,6 +141,30 @@ function RouteComponent() {
 
   // The loader primes this exact key, so the first render is already warm.
   const { data, isLoading } = useQuery(canvasOverviewQueryOptions(range));
+
+  useEffect(() => {
+    // Warm only the route code after the dashboard has had time to paint.
+    // Touch navigation gets this head start without running the ledger loader.
+    let idleCallback: number | undefined;
+    const preload = () => {
+      void router
+        .loadRouteChunk(router.routesById["/_app/transactions"])
+        ?.catch(() => {
+          // Navigation still handles a failed chunk load through the route boundary.
+        });
+    };
+    const delay = window.setTimeout(() => {
+      if (window.requestIdleCallback) {
+        idleCallback = window.requestIdleCallback(preload);
+      } else {
+        preload();
+      }
+    }, 500);
+    return () => {
+      window.clearTimeout(delay);
+      if (idleCallback !== undefined) window.cancelIdleCallback(idleCallback);
+    };
+  }, [router]);
 
   const stats = data?.stats;
   const categoryData = showIncome
@@ -581,7 +607,7 @@ function RouteComponent() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8"
+                  className="size-11 sm:size-8"
                   aria-label="Previous month"
                   onClick={() =>
                     setCalendarMonth(shiftMonth(calendarMonth, -1))
@@ -595,7 +621,7 @@ function RouteComponent() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8"
+                  className="size-11 sm:size-8"
                   aria-label="Next month"
                   onClick={() => setCalendarMonth(shiftMonth(calendarMonth, 1))}
                 >

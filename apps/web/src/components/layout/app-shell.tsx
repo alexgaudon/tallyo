@@ -113,6 +113,7 @@ export function AppShell() {
               <Button
                 variant="ghost"
                 size="icon"
+                className="size-11"
                 aria-label="Open navigation"
                 aria-expanded={mobileNavOpen}
                 onClick={() => setMobileNavOpen(true)}
@@ -125,6 +126,7 @@ export function AppShell() {
               <Button
                 variant="ghost"
                 size="icon"
+                className="size-11"
                 aria-label="Open command palette"
                 onClick={() => setCommandOpen(true)}
               >

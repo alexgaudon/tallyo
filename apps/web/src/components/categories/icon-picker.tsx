@@ -1,46 +1,4 @@
-import {
-  Apple,
-  Baby,
-  Banknote,
-  Beer,
-  Bell,
-  Bookmark,
-  BookOpen,
-  Briefcase,
-  Building,
-  Bus,
-  Calendar,
-  Camera,
-  Car,
-  Check,
-  ChevronsUpDown,
-  Coffee,
-  CreditCard,
-  DollarSign,
-  Dumbbell,
-  FileText,
-  Folder,
-  Fuel,
-  Gamepad2 as Gamepad,
-  Gift,
-  GraduationCap,
-  Heart,
-  Home,
-  Hotel,
-  Laptop,
-  MessageSquare,
-  Music,
-  Pizza,
-  Plane,
-  Settings,
-  ShoppingCart,
-  Star,
-  Tag,
-  Train,
-  Users,
-  Wallet,
-  Wifi,
-} from "lucide-react";
+import { Check, ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,48 +15,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-
-const ICONS = {
-  Home,
-  Calendar,
-  Car,
-  Fuel,
-  Tag,
-  ShoppingCart,
-  Wallet,
-  Banknote,
-  DollarSign,
-  CreditCard,
-  Users,
-  Settings,
-  Star,
-  Heart,
-  Bookmark,
-  Bell,
-  MessageSquare,
-  FileText,
-  Folder,
-  Apple,
-  Baby,
-  Beer,
-  BookOpen,
-  Briefcase,
-  Building,
-  Bus,
-  Camera,
-  Coffee,
-  Dumbbell,
-  Gift,
-  GraduationCap,
-  Hotel,
-  Laptop,
-  Music,
-  Pizza,
-  Plane,
-  Train,
-  Wifi,
-  Gamepad,
-} as const;
+import { categoryIcons, getCategoryIcon } from "./category-icons";
 
 interface IconPickerProps {
   value?: string | null;
@@ -117,9 +34,7 @@ export function IconPicker({
 }: IconPickerProps) {
   const [open, setOpen] = useState(false);
 
-  const selectedIcon = value
-    ? Object.entries(ICONS).find(([name]) => name === value)
-    : null;
+  const selectedIcon = getCategoryIcon(value);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -132,11 +47,8 @@ export function IconPicker({
         >
           {selectedIcon ? (
             <div className="flex items-center gap-2">
-              {(() => {
-                const Icon = selectedIcon[1];
-                return <Icon className="h-4 w-4" />;
-              })()}
-              <span>{selectedIcon[0]}</span>
+              <selectedIcon.Icon className="h-4 w-4" />
+              <span>{selectedIcon.name}</span>
             </div>
           ) : (
             placeholder
@@ -156,12 +68,12 @@ export function IconPicker({
             <CommandList className="scroll-py-0">
               <CommandEmpty>No icon found.</CommandEmpty>
               <CommandGroup className="!overflow-visible !p-1">
-                {Object.entries(ICONS).map(([name, Icon]) => (
+                {Object.entries(categoryIcons).map(([name, Icon]) => (
                   <CommandItem
                     key={name}
                     value={name}
-                    onSelect={(currentValue) => {
-                      onValueChange?.(currentValue);
+                    onSelect={() => {
+                      onValueChange(name);
                       setOpen(false);
                     }}
                   >
@@ -172,7 +84,9 @@ export function IconPicker({
                     <Check
                       className={cn(
                         "ml-auto h-4 w-4",
-                        value === name ? "opacity-100" : "opacity-0",
+                        selectedIcon?.Icon === Icon
+                          ? "opacity-100"
+                          : "opacity-0",
                       )}
                     />
                   </CommandItem>
