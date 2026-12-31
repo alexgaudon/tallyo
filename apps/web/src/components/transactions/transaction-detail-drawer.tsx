@@ -1,4 +1,4 @@
-import { formatCategoryText } from "@/components/categories/format-category";
+import { format, parseISO } from "date-fns";
 import { RecordDrawer } from "@/components/ui/record-drawer";
 import type { TransactionReviewNavigation } from "@/hooks/use-transaction-review-navigation";
 import { useTransactionDetailController } from "@/hooks/use-transaction-detail-controller";
@@ -58,15 +58,28 @@ function getDrawerTitle(
   return isLoading ? "Loading transaction" : "Transaction unavailable";
 }
 
+function parseTransactionDate(dateValue: string | Date) {
+  if (typeof dateValue === "string") {
+    const match = dateValue.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      return new Date(
+        Number.parseInt(match[1], 10),
+        Number.parseInt(match[2], 10) - 1,
+        Number.parseInt(match[3], 10),
+      );
+    }
+    const parsed = parseISO(dateValue);
+    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  }
+  return new Date(
+    dateValue.getFullYear(),
+    dateValue.getMonth(),
+    dateValue.getDate(),
+  );
+}
+
 function formatTransactionDate(dateValue: string | Date) {
-  const date =
-    dateValue instanceof Date ? dateValue : new Date(`${dateValue}T00:00:00`);
-  return date.toLocaleDateString(undefined, {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  return format(parseTransactionDate(dateValue), "EEEE, MMMM d, yyyy");
 }
 
 /**
