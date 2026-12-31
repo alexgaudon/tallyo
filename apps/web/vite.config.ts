@@ -50,7 +50,8 @@ export default defineConfig(({ mode }) => {
             const html = await readFile(
               path.join(workbox.globDirectory ?? outDir, "index.html"),
               "utf8",
-            );
+            ).catch(() => null);
+            if (!html) return;
             workbox.globPatterns?.push(
               ...Array.from(
                 html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g),

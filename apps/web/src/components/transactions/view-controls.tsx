@@ -610,7 +610,8 @@ function AdvancedFilters({
       >
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent
-          className="flex w-full flex-col rounded-t-xl border-t border-border bg-popover text-popover-foreground"
+          solid
+          className="flex w-full flex-col rounded-t-xl border-t border-border text-popover-foreground"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           <DrawerHeader className="shrink-0 pb-2 pt-3 text-left">

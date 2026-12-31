@@ -34,7 +34,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "motion-fade fixed inset-0 z-50 bg-overlay/60 backdrop-blur-sm",
+        "motion-fade fixed inset-0 z-50 bg-overlay/60",
         className,
       )}
       {...props}
@@ -59,7 +59,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "glass-strong text-foreground motion-pop fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 sm:max-w-lg",
+          "menu-surface text-foreground motion-pop fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl p-6 sm:max-w-lg",
           className,
         )}
         {...props}

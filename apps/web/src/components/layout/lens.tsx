@@ -112,12 +112,12 @@ export function TransactionsLens({
     return (
       <DialogPrimitive.Root open onOpenChange={handleOpenChange}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="motion-fade fixed inset-0 z-50 bg-overlay/40 backdrop-blur-sm" />
+          <DialogPrimitive.Overlay className="motion-fade fixed inset-0 z-50 bg-overlay/40" />
           <DialogPrimitive.Content
             data-slot="transactions-lens"
             aria-describedby={undefined}
             className={cn(
-              "glass-strong motion-lens fixed inset-y-0 right-0 z-50 flex w-full max-w-[52rem] flex-col border-l border-glass-border shadow-glass-lg outline-hidden",
+              "menu-surface motion-lens fixed inset-y-0 right-0 z-50 flex w-full max-w-[52rem] flex-col border-l border-glass-border shadow-glass-lg outline-hidden",
             )}
           >
             <DialogPrimitive.Title className="sr-only">
@@ -141,13 +141,13 @@ export function TransactionsLens({
       shouldScaleBackground={false}
     >
       <DrawerPrimitive.Portal>
-        <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay/60 backdrop-blur-sm" />
+        <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay/60" />
         <DrawerPrimitive.Content
           data-slot="transactions-lens"
           // Fixed to the layout viewport (inset-0) rather than h-dvh: on iOS the
           // on-screen keyboard shrinks dvh, which collapsed the sheet to half
           // height whenever a field was focused.
-          className="glass-strong fixed inset-0 z-50 flex flex-col rounded-t-2xl border-t border-glass-border outline-hidden"
+          className="menu-surface fixed inset-0 z-50 flex flex-col rounded-t-2xl border-t border-glass-border outline-hidden"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           <DrawerPrimitive.Title className="sr-only">

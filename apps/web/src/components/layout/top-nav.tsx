@@ -48,7 +48,7 @@ export function TopNav({ onMenuClick }: TopNavProps) {
 
   return (
     <nav className="fixed top-0 inset-x-0 z-50 px-3 pt-3 sm:px-4">
-      <div className="mx-auto flex h-14 max-w-screen-2xl items-center justify-between rounded-2xl border border-border bg-background/70 px-3 backdrop-blur-xl shadow-soft lg:px-5">
+      <div className="mx-auto flex h-14 max-w-screen-2xl items-center justify-between rounded-2xl border border-border bg-background/90 px-3 shadow-soft lg:px-5">
         {/* Logo */}
         <div className="flex items-center gap-3">
           <Button

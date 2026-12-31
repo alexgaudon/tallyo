@@ -22,9 +22,11 @@
 		"db:dev:attached": "docker compose up postgres",
 		"db:down": "docker compose down",
 		"db:seed": "vp run --filter server db:seed",
-		"db:refresh": "vp run --filter server db:refresh"
+		"db:refresh": "vp run --filter server db:refresh",
+		"doctor": "npx react-doctor@latest"
 	},
 	"devDependencies": {
+		"react-doctor": "^0.9.23",
 		"vite-plus": "1.12.0"
 	},
 	"overrides": {

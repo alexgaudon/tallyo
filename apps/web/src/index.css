@@ -128,10 +128,6 @@ body {
      references --radius directly. */
   --radius: 0.75rem;
 
-  /* Glass blur strengths. Surfaced to Tailwind as backdrop-blur-glass(-strong). */
-  --blur-glass: 16px;
-  --blur-glass-strong: 28px;
-
   /* Motion — soft, slightly overshooting ease for surfaces that appear. */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 140ms;
@@ -222,8 +218,8 @@ body {
   /* ==========================================
      GLASS SURFACES
      ========================================== */
-  --glass: rgba(255, 255, 255, 0.55);
-  --glass-strong: rgba(255, 255, 255, 0.78);
+  --glass: rgba(255, 255, 255, 0.88);
+  --glass-strong: rgba(255, 255, 255, 0.96);
   --glass-border: rgba(28, 25, 23, 0.08);
   --glass-highlight: rgba(255, 255, 255, 0.9);
 
@@ -333,8 +329,8 @@ body {
   /* ==========================================
      GLASS SURFACES
      ========================================== */
-  --glass: rgba(30, 29, 34, 0.55);
-  --glass-strong: rgba(30, 29, 34, 0.78);
+  --glass: rgba(30, 29, 34, 0.88);
+  --glass-strong: rgba(30, 29, 34, 0.96);
   --glass-border: rgba(255, 255, 255, 0.1);
   --glass-highlight: rgba(255, 255, 255, 0.07);
 
@@ -420,10 +416,8 @@ body {
   --shadow-glass: var(--shadow-glass);
   --shadow-glass-lg: var(--shadow-glass-lg);
 
-  /* Motion + glass mechanics, exposed as ease-out-soft / backdrop-blur-glass. */
+  /* Motion mechanics, exposed as ease-out-soft. */
   --ease-out-soft: var(--ease-out-soft);
-  --blur-glass: var(--blur-glass);
-  --blur-glass-strong: var(--blur-glass-strong);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -479,21 +473,20 @@ body {
    GLASS UTILITIES
    Three-step hierarchy: glass (inline/nested) -> glass-surface (panels)
    -> glass-strong (overlays). All consume the theme-aware glass tokens.
+   Backdrop blur is intentionally omitted: compositing large blurred
+   surfaces on every scroll frame caused stutter across the app, so these
+   use opaque-enough translucent fills instead.
    ========================================== */
 
 @utility glass {
   background-color: var(--glass);
   border: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(150%);
-  backdrop-filter: blur(var(--blur-glass)) saturate(150%);
   box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 
 @utility glass-surface {
   background-color: var(--glass);
   border: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(150%);
-  backdrop-filter: blur(var(--blur-glass)) saturate(150%);
   box-shadow:
     var(--shadow-glass),
     inset 0 1px 0 var(--glass-highlight);
@@ -502,8 +495,6 @@ body {
 @utility glass-strong {
   background-color: var(--glass-strong);
   border: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: blur(var(--blur-glass-strong)) saturate(160%);
-  backdrop-filter: blur(var(--blur-glass-strong)) saturate(160%);
   box-shadow:
     var(--shadow-glass-lg),
     inset 0 1px 0 var(--glass-highlight);

@@ -223,9 +223,11 @@ export function RecordDrawer({
     null,
   );
 
-  openRef.current = open;
-  dirtyRef.current = Boolean(dirty);
-  confirmReasonRef.current = confirmReason;
+  useLayoutEffect(() => {
+    openRef.current = open;
+    dirtyRef.current = Boolean(dirty);
+    confirmReasonRef.current = confirmReason;
+  }, [open, dirty, confirmReason]);
 
   useLayoutEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -449,7 +451,7 @@ export function RecordDrawer({
                 if (confirmReasonRef.current !== null) event.preventDefault();
               }}
               className={cn(
-                "glass-strong text-foreground fixed inset-0 z-50 flex flex-col outline-hidden",
+                "menu-surface text-foreground fixed inset-0 z-50 flex flex-col outline-hidden",
                 className,
               )}
               style={{
@@ -503,7 +505,7 @@ export function RecordDrawer({
             onOpenAutoFocus={handleOpenAutoFocus}
             onCloseAutoFocus={handleCloseAutoFocus}
             className={cn(
-              "glass-strong motion-lens fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col overflow-hidden border-l border-glass-border shadow-glass-lg outline-hidden",
+              "menu-surface motion-lens fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col overflow-hidden border-l border-glass-border shadow-glass-lg outline-hidden",
               RECORD_DRAWER_WIDTHS[size],
               className,
             )}
