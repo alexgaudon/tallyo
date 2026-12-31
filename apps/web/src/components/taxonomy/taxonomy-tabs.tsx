@@ -12,11 +12,11 @@ interface TaxonomyTabsProps {
 
 const TABS: TaxonomyTab[] = ["merchants", "categories"];
 
-export function taxonomyTabId(tab: TaxonomyTab) {
+function taxonomyTabId(tab: TaxonomyTab) {
   return `taxonomy-tab-${tab}`;
 }
 
-export function taxonomyPanelId(tab: TaxonomyTab) {
+function taxonomyPanelId(tab: TaxonomyTab) {
   return `taxonomy-panel-${tab}`;
 }
 

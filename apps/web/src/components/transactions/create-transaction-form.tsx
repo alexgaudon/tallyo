@@ -1,13 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { format, parseISO } from "date-fns";
-import { CalendarIcon } from "lucide-react";
+import { format } from "date-fns";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { CategorySelect } from "@/components/categories/category-select";
 import { MerchantSelect } from "@/components/merchants/merchant-select";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { DateFormField } from "@/components/ui/date-form-field";
 import {
   Form,
   FormControl,
@@ -17,11 +16,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 import { Textarea } from "../ui/textarea";
@@ -173,44 +167,7 @@ export function CreateTransactionForm({ callback }: { callback?: () => void }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FormField
-            control={form.control}
-            name="date"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Date</FormLabel>
-                <FormControl>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className="w-full justify-between font-normal"
-                      >
-                        {field.value
-                          ? format(parseISO(field.value), "PPP")
-                          : "Select date"}
-                        <CalendarIcon className="h-4 w-4" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={
-                          field.value ? parseISO(field.value) : undefined
-                        }
-                        onSelect={(date) => {
-                          field.onChange(
-                            date ? format(date, "yyyy-MM-dd") : "",
-                          );
-                        }}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <DateFormField control={form.control} name="date" label="Date" />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -76,6 +76,359 @@ interface PickerAction {
 
 const pickerPageSize = 40;
 
+function getPickerLabels(
+  kind: EntityPickerKind,
+  multiple: boolean,
+  placeholder?: string,
+) {
+  const noun = kind === "merchant" ? "merchant" : "category";
+  const nounPlural = kind === "merchant" ? "merchants" : "categories";
+  const defaultPlaceholder = multiple
+    ? kind === "merchant"
+      ? "All merchants"
+      : "All categories"
+    : kind === "merchant"
+      ? "Select merchant..."
+      : "Select category...";
+  return {
+    noun,
+    nounPlural,
+    resolvedPlaceholder: placeholder ?? defaultPlaceholder,
+    searchPlaceholder: `Search ${nounPlural}...`,
+  };
+}
+
+function formatPickerEntity(entity: PickerEntity): ReactNode {
+  if (entity.parentName) {
+    return (
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="min-w-0 wrap-anywhere">{entity.parentName}</span>
+        <ArrowRightIcon className="h-3 w-3 shrink-0 opacity-70" />
+        <span className="min-w-0 wrap-anywhere">{entity.name}</span>
+      </span>
+    );
+  }
+  return entity.name;
+}
+
+function formatPickerEntityText(entity: PickerEntity) {
+  return entity.parentName
+    ? `${entity.parentName} → ${entity.name}`
+    : entity.name;
+}
+
+function buildPickerActions({
+  noun,
+  allowCreate,
+  allowEdit,
+  allowMerge,
+  allowClear,
+  multiple,
+  onCreate,
+  onEdit,
+  onMerge,
+  onChange,
+  singleSelected,
+  firstSelectedEntity,
+}: {
+  noun: string;
+  allowCreate: boolean;
+  allowEdit: boolean;
+  allowMerge: boolean;
+  allowClear: boolean;
+  multiple: boolean;
+  onCreate?: () => void;
+  onEdit?: (id: string) => void;
+  onMerge?: (id: string) => void;
+  onChange: (value: string | string[] | null) => void;
+  singleSelected?: PickerEntity;
+  firstSelectedEntity?: PickerEntity;
+}): PickerAction[] {
+  const actions: PickerAction[] = [];
+  if (allowCreate && onCreate) {
+    actions.push({
+      label: `Create new ${noun}`,
+      icon: <PlusIcon />,
+      onClick: onCreate,
+    });
+  }
+  if (allowEdit && onEdit && firstSelectedEntity) {
+    actions.push({
+      label: `Edit ${noun}`,
+      icon: <PencilIcon />,
+      onClick: () => onEdit(firstSelectedEntity.id),
+    });
+  }
+  if (allowMerge && onMerge && firstSelectedEntity) {
+    actions.push({
+      label: `Merge ${noun}`,
+      icon: <GitMergeIcon />,
+      onClick: () => onMerge(firstSelectedEntity.id),
+    });
+  }
+  if (allowClear && !multiple && singleSelected) {
+    actions.push({
+      label: `Clear ${noun}`,
+      icon: <XIcon />,
+      onClick: () => onChange(null),
+    });
+  }
+  return actions;
+}
+
+function EntityPickerTrigger({
+  multiple,
+  selectedEntities,
+  singleSelected,
+  resolvedPlaceholder,
+  formatEntity,
+  className,
+  disabled,
+  open,
+}: {
+  multiple: boolean;
+  selectedEntities: PickerEntity[];
+  singleSelected?: PickerEntity;
+  resolvedPlaceholder: string;
+  formatEntity: (entity: PickerEntity) => ReactNode;
+  className?: string;
+  disabled: boolean;
+  open: boolean;
+}) {
+  const selectionSummary = multiple
+    ? selectedEntities.length === 0
+      ? <span className="truncate">{resolvedPlaceholder}</span>
+      : selectedEntities.length <= 2
+        ? selectedEntities.map((entity) => (
+            <Badge key={entity.id} variant="secondary" className="text-xs">
+              {formatEntity(entity)}
+            </Badge>
+          ))
+        : (
+            <>
+              <Badge variant="secondary" className="text-xs">
+                {formatEntity(selectedEntities[0])}
+              </Badge>
+              <span className="text-muted-foreground">
+                +{selectedEntities.length - 1} more
+              </span>
+            </>
+          )
+    : singleSelected
+      ? (
+          <div
+            className="flex min-w-0 flex-1 flex-col items-start leading-tight text-left"
+            title={formatPickerEntityText(singleSelected)}
+          >
+            {singleSelected.parentName ? (
+              <span className="max-w-full truncate text-[11px] text-muted-foreground">
+                {singleSelected.parentName}
+              </span>
+            ) : null}
+            <span className="max-w-full truncate text-sm">
+              {singleSelected.name}
+            </span>
+          </div>
+        )
+      : (
+          <div className="min-w-0 flex-1 truncate text-left">
+            {resolvedPlaceholder}
+          </div>
+        );
+
+  return (
+    <Button
+      variant="outline"
+      role="combobox"
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      className={cn(
+        "min-h-10 w-full justify-between gap-2 border-input/50 text-sm",
+        !selectedEntities.length && "text-muted-foreground",
+        className,
+      )}
+      disabled={disabled}
+    >
+      {multiple ? (
+        <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+          {selectionSummary}
+        </div>
+      ) : (
+        selectionSummary
+      )}
+      <ChevronsUpDownIcon className="h-3.5 w-3.5 shrink-0 opacity-50" />
+    </Button>
+  );
+}
+
+function EntityPickerShowMore({
+  remaining,
+  isMobile,
+  onShowMore,
+}: {
+  remaining: number;
+  isMobile: boolean;
+  onShowMore: () => void;
+}) {
+  if (remaining <= 0) return null;
+  return (
+    <div className="shrink-0 border-t px-2 py-1">
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className={cn("w-full", isMobile && "min-h-11")}
+        onClick={onShowMore}
+      >
+        Show more ({remaining} remaining)
+      </Button>
+    </div>
+  );
+}
+
+function EntityPickerActionButtons({
+  actions,
+  onAction,
+}: {
+  actions: PickerAction[];
+  onAction: (action: PickerAction) => void;
+}) {
+  if (actions.length === 0) return null;
+  return (
+    <div className="shrink-0 space-y-1 border-t p-2">
+      {actions.map((action) => (
+        <Button
+          key={action.label}
+          variant="ghost"
+          size="sm"
+          className="w-full justify-start"
+          onClick={() => onAction(action)}
+        >
+          {action.icon ? (
+            <span className="mr-2 h-3 w-3">{action.icon}</span>
+          ) : null}
+          {action.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function EntityPickerMobileList({
+  filteredEntities,
+  visibleEntities,
+  selectedIdSet,
+  nounPlural,
+  formatEntity,
+  onSelect,
+}: {
+  filteredEntities: PickerEntity[];
+  visibleEntities: PickerEntity[];
+  selectedIdSet: Set<string>;
+  nounPlural: string;
+  formatEntity: (entity: PickerEntity) => ReactNode;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <>
+      {filteredEntities.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          No {nounPlural} available
+        </p>
+      ) : null}
+      {visibleEntities.map((entity) => {
+        const selected = selectedIdSet.has(entity.id);
+        return (
+          <button
+            key={entity.id}
+            type="button"
+            className={cn(
+              "flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm hover:bg-muted/60 active:bg-muted",
+              selected && "bg-muted/50",
+            )}
+            onClick={() => onSelect(entity.id)}
+          >
+            <CheckIcon
+              className={cn(
+                "h-4 w-4 shrink-0",
+                selected ? "opacity-100" : "opacity-0",
+              )}
+            />
+            <span className="min-w-0 flex-1 wrap-break-word">
+              {formatEntity(entity)}
+            </span>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+function EntityPickerCommandItems({
+  allowCreate,
+  onCreate,
+  noun,
+  filteredEntities,
+  nounPlural,
+  visibleEntities,
+  selectedIdSet,
+  formatEntity,
+  onSelect,
+}: {
+  allowCreate: boolean;
+  onCreate?: () => void;
+  noun: string;
+  filteredEntities: PickerEntity[];
+  nounPlural: string;
+  visibleEntities: PickerEntity[];
+  selectedIdSet: Set<string>;
+  formatEntity: (entity: PickerEntity) => ReactNode;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <CommandGroup>
+      {allowCreate && onCreate ? (
+        <CommandItem
+          value={`create-new-${noun}`}
+          onSelect={onCreate}
+          className="flex min-h-9 items-center gap-2 text-sm text-primary"
+        >
+          <PlusIcon className="h-3.5 w-3.5 shrink-0" />
+          <div className="min-w-0 flex-1 wrap-break-word">
+            Create new {noun}
+          </div>
+        </CommandItem>
+      ) : null}
+      {filteredEntities.length === 0 ? (
+        <div className="py-6 text-center text-sm text-muted-foreground">
+          No {nounPlural} available
+        </div>
+      ) : null}
+      {visibleEntities.map((entity) => {
+        const selected = selectedIdSet.has(entity.id);
+        return (
+          <CommandItem
+            key={entity.id}
+            value={entity.id}
+            onSelect={() => onSelect(entity.id)}
+            className="flex min-h-9 items-center gap-2 text-sm"
+          >
+            <CheckIcon
+              className={cn(
+                "h-3.5 w-3.5 shrink-0",
+                selected ? "opacity-100" : "opacity-0",
+              )}
+            />
+            <div className="min-w-0 flex-1 wrap-break-word">
+              {formatEntity(entity)}
+            </div>
+          </CommandItem>
+        );
+      })}
+    </CommandGroup>
+  );
+}
+
 /**
  * The single entity selector for both merchants and categories. It renders a
  * Popover + Command on desktop and a Drawer on mobile, and deliberately does
@@ -151,12 +504,13 @@ export function EntityPicker({
     return typeof value === "string" && value ? [value] : [];
   }, [multiple, value]);
 
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
   const selectedEntities = useMemo(
-    () => entities.filter((entity) => selectedIds.includes(entity.id)),
-    [entities, selectedIds],
+    () => entities.filter((entity) => selectedIdSet.has(entity.id)),
+    [entities, selectedIdSet],
   );
   const singleSelected = selectedEntities[0];
-  const [firstSelectedEntity] = selectedEntities;
 
   const filteredEntities = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -173,34 +527,8 @@ export function EntityPicker({
     setVisibleCount(pickerPageSize);
   };
 
-  const noun = kind === "merchant" ? "merchant" : "category";
-  const nounPlural = kind === "merchant" ? "merchants" : "categories";
-  const resolvedPlaceholder =
-    placeholder ??
-    (multiple
-      ? kind === "merchant"
-        ? "All merchants"
-        : "All categories"
-      : kind === "merchant"
-        ? "Select merchant..."
-        : "Select category...");
-  const searchPlaceholder = `Search ${nounPlural}...`;
-
-  const formatEntity = (entity: PickerEntity): ReactNode => {
-    if (entity.parentName) {
-      return (
-        <span className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 wrap-anywhere">{entity.parentName}</span>
-          <ArrowRightIcon className="h-3 w-3 shrink-0 opacity-70" />
-          <span className="min-w-0 wrap-anywhere">{entity.name}</span>
-        </span>
-      );
-    }
-    return entity.name;
-  };
-
-  const formatEntityText = (entity: PickerEntity) =>
-    entity.parentName ? `${entity.parentName} → ${entity.name}` : entity.name;
+  const { noun, nounPlural, resolvedPlaceholder, searchPlaceholder } =
+    getPickerLabels(kind, multiple, placeholder);
 
   const close = () => {
     setOpen(false);
@@ -209,7 +537,7 @@ export function EntityPicker({
 
   const handleSelect = (id: string) => {
     if (multiple) {
-      const next = selectedIds.includes(id)
+      const next = selectedIdSet.has(id)
         ? selectedIds.filter((selectedId) => selectedId !== id)
         : [...selectedIds, id];
       onChange(next);
@@ -219,171 +547,48 @@ export function EntityPicker({
     close();
   };
 
-  const actions: PickerAction[] = [];
-  if (allowCreate && onCreate) {
-    actions.push({
-      label: `Create new ${noun}`,
-      icon: <PlusIcon />,
-      onClick: onCreate,
-    });
-  }
-  if (allowEdit && onEdit && firstSelectedEntity) {
-    actions.push({
-      label: `Edit ${noun}`,
-      icon: <PencilIcon />,
-      onClick: () => onEdit(firstSelectedEntity.id),
-    });
-  }
-  if (allowMerge && onMerge && firstSelectedEntity) {
-    actions.push({
-      label: `Merge ${noun}`,
-      icon: <GitMergeIcon />,
-      onClick: () => onMerge(firstSelectedEntity.id),
-    });
-  }
-  if (allowClear && !multiple && singleSelected) {
-    actions.push({
-      label: `Clear ${noun}`,
-      icon: <XIcon />,
-      onClick: () => onChange(null),
-    });
-  }
+  const actions = buildPickerActions({
+    noun,
+    allowCreate,
+    allowEdit,
+    allowMerge,
+    allowClear,
+    multiple,
+    onCreate,
+    onEdit,
+    onMerge,
+    onChange,
+    singleSelected,
+    firstSelectedEntity: singleSelected,
+  });
 
   const trigger = (
-    <Button
-      variant="outline"
-      role="combobox"
-      aria-haspopup="listbox"
-      aria-expanded={open}
-      className={cn(
-        "min-h-10 w-full justify-between gap-2 border-input/50 text-sm",
-        !selectedEntities.length && "text-muted-foreground",
-        className,
-      )}
+    <EntityPickerTrigger
+      multiple={multiple}
+      selectedEntities={selectedEntities}
+      singleSelected={singleSelected}
+      resolvedPlaceholder={resolvedPlaceholder}
+      formatEntity={formatPickerEntity}
+      className={className}
       disabled={disabled}
-    >
-      {multiple ? (
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-          {selectedEntities.length === 0 ? (
-            <span className="truncate">{resolvedPlaceholder}</span>
-          ) : selectedEntities.length <= 2 ? (
-            selectedEntities.map((entity) => (
-              <Badge key={entity.id} variant="secondary" className="text-xs">
-                {formatEntity(entity)}
-              </Badge>
-            ))
-          ) : (
-            <>
-              <Badge variant="secondary" className="text-xs">
-                {formatEntity(selectedEntities[0])}
-              </Badge>
-              <span className="text-muted-foreground">
-                +{selectedEntities.length - 1} more
-              </span>
-            </>
-          )}
-        </div>
-      ) : singleSelected ? (
-        <div
-          className="flex min-w-0 flex-1 flex-col items-start leading-tight text-left"
-          title={formatEntityText(singleSelected)}
-        >
-          {singleSelected.parentName ? (
-            <span className="max-w-full truncate text-[11px] text-muted-foreground">
-              {singleSelected.parentName}
-            </span>
-          ) : null}
-          <span className="max-w-full truncate text-sm">
-            {singleSelected.name}
-          </span>
-        </div>
-      ) : (
-        <div className="min-w-0 flex-1 truncate text-left">
-          {resolvedPlaceholder}
-        </div>
-      )}
-      <ChevronsUpDownIcon className="h-3.5 w-3.5 shrink-0 opacity-50" />
-    </Button>
+      open={open}
+    />
   );
 
-  const listBody = isMobile && open ? (
-    <>
-      {filteredEntities.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          No {nounPlural} available
-        </p>
-      ) : null}
-      {visibleEntities.map((entity) => {
-        const selected = selectedIds.includes(entity.id);
-        return (
-          <button
-            key={entity.id}
-            type="button"
-            className={cn(
-              "flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm hover:bg-muted/60 active:bg-muted",
-              selected && "bg-muted/50",
-            )}
-            onClick={() => handleSelect(entity.id)}
-          >
-            <CheckIcon
-              className={cn(
-                "h-4 w-4 shrink-0",
-                selected ? "opacity-100" : "opacity-0",
-              )}
-            />
-            <span className="min-w-0 flex-1 wrap-break-word">
-              {formatEntity(entity)}
-            </span>
-          </button>
-        );
-      })}
-    </>
-  ) : null;
-
-  const showMoreButton = remaining > 0 && (
-    <div className="shrink-0 border-t px-2 py-1">
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        className={cn("w-full", isMobile && "min-h-11")}
-        onClick={showMore}
-      >
-        Show more ({remaining} remaining)
-      </Button>
-    </div>
-  );
-
-  const actionButtons = actions.length > 0 && (
-    <div className="shrink-0 space-y-1 border-t p-2">
-      {actions.map((action, index) => (
-        <Button
-          key={`${action.label}-${index}`}
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start"
-          onClick={() => {
-            action.onClick();
-            close();
-          }}
-        >
-          {action.icon ? (
-            <span className="mr-2 h-3 w-3">{action.icon}</span>
-          ) : null}
-          {action.label}
-        </Button>
-      ))}
-    </div>
-  );
+  const runAction = (action: PickerAction) => {
+    action.onClick();
+    close();
+  };
+  const handleOpenChange = (next: boolean) => {
+    if (!next) close();
+    else setOpen(true);
+  };
 
   if (isMobile) {
     return (
       <Drawer
         open={open}
-        onOpenChange={(next) => {
-          if (!next) close();
-          else setOpen(true);
-        }}
+        onOpenChange={handleOpenChange}
         direction="bottom"
         shouldScaleBackground={false}
       >
@@ -421,32 +626,36 @@ export function EntityPicker({
               <button
                 type="button"
                 className="flex w-full items-center gap-2 px-4 py-3 text-left text-base text-primary hover:bg-muted/60 active:bg-muted"
-                onClick={() => {
-                  onCreate();
-                  close();
-                }}
+                onClick={runActionCreate(onCreate, close)}
               >
                 <PlusIcon className="h-4 w-4 shrink-0" />
                 Create new {noun}
               </button>
             ) : null}
-            <div className="py-1">{listBody}</div>
+            <div className="py-1">
+              <EntityPickerMobileList
+                filteredEntities={filteredEntities}
+                visibleEntities={visibleEntities}
+                selectedIdSet={selectedIdSet}
+                nounPlural={nounPlural}
+                formatEntity={formatPickerEntity}
+                onSelect={handleSelect}
+              />
+            </div>
           </div>
-          {showMoreButton}
-          {actionButtons}
+          <EntityPickerShowMore
+            remaining={remaining}
+            isMobile
+            onShowMore={showMore}
+          />
+          <EntityPickerActionButtons actions={actions} onAction={runAction} />
         </DrawerContent>
       </Drawer>
     );
   }
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) close();
-        else setOpen(true);
-      }}
-    >
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       {open ? (
         <PopoverContent
@@ -465,55 +674,34 @@ export function EntityPicker({
               autoFocus
             />
             <CommandList className="flex-1 overflow-auto">
-              <CommandGroup>
-                {allowCreate && onCreate ? (
-                  <CommandItem
-                    value={`create-new-${noun}`}
-                    onSelect={() => {
-                      onCreate();
-                      close();
-                    }}
-                    className="flex min-h-9 items-center gap-2 text-sm text-primary"
-                  >
-                    <PlusIcon className="h-3.5 w-3.5 shrink-0" />
-                    <div className="min-w-0 flex-1 wrap-break-word">
-                      Create new {noun}
-                    </div>
-                  </CommandItem>
-                ) : null}
-                {filteredEntities.length === 0 ? (
-                  <div className="py-6 text-center text-sm text-muted-foreground">
-                    No {nounPlural} available
-                  </div>
-                ) : null}
-                {visibleEntities.map((entity) => {
-                  const selected = selectedIds.includes(entity.id);
-                  return (
-                    <CommandItem
-                      key={entity.id}
-                      value={entity.id}
-                      onSelect={() => handleSelect(entity.id)}
-                      className="flex min-h-9 items-center gap-2 text-sm"
-                    >
-                      <CheckIcon
-                        className={cn(
-                          "h-3.5 w-3.5 shrink-0",
-                          selected ? "opacity-100" : "opacity-0",
-                        )}
-                      />
-                      <div className="min-w-0 flex-1 wrap-break-word">
-                        {formatEntity(entity)}
-                      </div>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
+              <EntityPickerCommandItems
+                allowCreate={allowCreate}
+                onCreate={onCreate ? runActionCreate(onCreate, close) : undefined}
+                noun={noun}
+                filteredEntities={filteredEntities}
+                nounPlural={nounPlural}
+                visibleEntities={visibleEntities}
+                selectedIdSet={selectedIdSet}
+                formatEntity={formatPickerEntity}
+                onSelect={handleSelect}
+              />
             </CommandList>
           </Command>
-          {showMoreButton}
-          {actionButtons}
+          <EntityPickerShowMore
+            remaining={remaining}
+            isMobile={false}
+            onShowMore={showMore}
+          />
+          <EntityPickerActionButtons actions={actions} onAction={runAction} />
         </PopoverContent>
       ) : null}
     </Popover>
   );
+}
+
+function runActionCreate(onCreate: () => void, close: () => void) {
+  return () => {
+    onCreate();
+    close();
+  };
 }

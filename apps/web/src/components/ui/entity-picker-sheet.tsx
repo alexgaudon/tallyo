@@ -142,8 +142,10 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
     close();
   };
 
+  const contextValue = useMemo(() => ({ openPicker }), [openPicker]);
+
   return (
-    <EntityPickerContext.Provider value={{ openPicker }}>
+    <EntityPickerContext.Provider value={contextValue}>
       {children}
       <Drawer
         open={open}
@@ -240,9 +242,9 @@ export function EntityPickerProvider({ children }: { children: ReactNode }) {
 
             {config.actionButtons && config.actionButtons.length > 0 ? (
               <div className="border-t p-2 space-y-1 shrink-0">
-                {config.actionButtons.map((action, index) => (
+                {config.actionButtons.map((action) => (
                   <Button
-                    key={`${action.label}-${index}`}
+                    key={action.label}
                     variant={action.variant || "ghost"}
                     size="sm"
                     className="w-full justify-start min-h-10"

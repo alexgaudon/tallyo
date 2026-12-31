@@ -40,7 +40,7 @@ export function UserMenu({ align = "end" }: UserMenuProps) {
         <button
           type="button"
           aria-label="Account menu"
-          className="flex size-11 items-center lg:size-9 justify-center rounded-full ring-1 ring-glass-border transition-all hover:ring-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-11 items-center lg:size-9 justify-center rounded-full ring-1 ring-glass-border transition-shadow hover:ring-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Avatar className="h-8 w-8">
             {session.user.image ? (

@@ -54,6 +54,7 @@ export function TopNav({ onMenuClick }: TopNavProps) {
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Open navigation"
             className="lg:hidden h-9 w-9"
             onClick={onMenuClick}
           >
@@ -107,7 +108,8 @@ export function TopNav({ onMenuClick }: TopNavProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="flex h-9 w-9 items-center justify-center rounded-full overflow-hidden ring-1 ring-border hover:ring-2 transition-all"
+                aria-label="Account menu"
+                className="flex h-9 w-9 items-center justify-center rounded-full overflow-hidden ring-1 ring-border hover:ring-2 transition-shadow"
               >
                 <Avatar className="h-8 w-8">
                   {session?.user?.image ? (

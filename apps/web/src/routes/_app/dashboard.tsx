@@ -5,33 +5,30 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { endOfMonth, format, parseISO, startOfMonth } from "date-fns";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { format, parseISO, startOfMonth } from "date-fns";
+import { Plus } from "lucide-react";
+import { useEffect, useMemo } from "react";
 import type { DateRange } from "react-day-picker";
 import { z } from "zod";
-import { CategoryPieChart } from "@/components/dashboard/category-pie-chart";
-import { IncomeExpenseSankey } from "@/components/dashboard/income-expense-sankey";
-import { MerchantStats } from "@/components/dashboard/merchant-stats";
-import { MonthlyTrend } from "@/components/dashboard/monthly-trend";
-import { PaydayPill } from "@/components/dashboard/payday-pill";
-import { SpendCalendar } from "@/components/dashboard/spend-calendar";
-import { Stats } from "@/components/dashboard/stats";
-import { TransactionStats } from "@/components/dashboard/transaction-stats";
+import {
+  CashFlowPanel,
+  IncomeFlowPanel,
+  MerchantStatsPanel,
+  MonthlyTrendSection,
+  SpendCalendarPanel,
+  SpendingBreakdownSection,
+  TransactionStatsPanel,
+  UpcomingSection,
+} from "@/components/dashboard/dashboard-sections";
 import { UnreviewedTransactionsBanner } from "@/components/dashboard/unreviewed-transactions-banner";
-import { UpcomingPanel } from "@/components/dashboard/upcoming-panel";
 import DateRangePicker from "@/components/date-picker/date-range-picker";
 import { TransactionsLens } from "@/components/layout/lens";
 import { pageContentWidth, PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { ChartFrame } from "@/components/ui/chart-frame";
-import { Panel, type PanelProps } from "@/components/ui/panel";
 import { useSession } from "@/lib/auth-client";
 import { canvasOverviewQueryOptions } from "@/lib/canvas";
-import { type ComparisonBasis } from "@/lib/period-comparison";
 import { type ViewSearch, viewSearchSchema } from "@/lib/transaction-view";
 import { cn, dateRangeToApiFormat } from "@/lib/utils";
-import { shiftMonth } from "@/lib/spend-calendar";
 
 const lensFilterSchema = {
   categories: z.array(z.string()).optional(),
@@ -89,6 +86,25 @@ function formatRangeLabel(range: {
   return `${format(from, sameYear ? "MMM d" : "MMM d, yyyy")} – ${format(to, "MMM d, yyyy")}`;
 }
 
+function parseLensView(search: SearchParams): ViewSearch {
+  return viewSearchSchema.parse({
+    from: search.from,
+    to: search.to,
+    categories: search.categories,
+    merchants: search.merchants,
+    transactionId: search.transactionId,
+    q: search.q,
+    review: search.review,
+    noMerchant: search.noMerchant,
+    side: search.side,
+    min: search.min,
+    max: search.max,
+    sort: search.sort,
+    page: search.page,
+    pageSize: search.pageSize,
+  });
+}
+
 export const Route = createFileRoute("/_app/dashboard")({
   validateSearch: searchSchema,
   // Only the range feeds the canvas query; lens params must not refetch it.
@@ -105,34 +121,11 @@ function RouteComponent() {
   const navigate = useNavigate();
   const router = useRouter();
   const search = useSearch({ from: "/_app/dashboard" });
-  const [showIncome, setShowIncome] = useState(false);
-  // Legend percent denominator for the spending breakdown, expenses mode.
-  const [percentMode, setPercentMode] = useState<"income" | "spending">(
-    "income",
-  );
-  // Window length for the monthly trend panel.
-  const [trendMonths, setTrendMonths] = useState<6 | 12>(6);
-  // Horizon for the upcoming recurring panel; independent of the canvas range.
-  const [upcomingDays, setUpcomingDays] = useState<7 | 14 | 30>(14);
-  // Baseline the cash-flow KPIs compare against, as the old period-insights
-  // widget did: typical results, or the immediately preceding period.
-  const [comparisonBasis, setComparisonBasis] =
-    useState<ComparisonBasis>("average");
-  // The spend calendar browses its own months, but it is anchored to the
-  // month the canvas range starts in: changing the date range re-homes the
-  // calendar there. Adjusting state during render (per the React docs,
-  // instead of an effect) so the re-home never flashes the previous month.
+
   const rangeStartMonth = format(
     search.from ? parseISO(search.from) : new Date(),
     "yyyy-MM",
   );
-  const [calendarMonth, setCalendarMonth] = useState(rangeStartMonth);
-  const [homedMonth, setHomedMonth] = useState(rangeStartMonth);
-  if (rangeStartMonth !== homedMonth) {
-    setHomedMonth(rangeStartMonth);
-    setCalendarMonth(rangeStartMonth);
-  }
-
   const dateRange = useMemo(
     () => toDateRange(search),
     [search.from, search.to],
@@ -167,9 +160,6 @@ function RouteComponent() {
   }, [router]);
 
   const stats = data?.stats;
-  const categoryData = showIncome
-    ? data?.incomeCategoryData
-    : data?.categoryData;
   const previousCategories = data?.periodComparison?.categories ?? [];
   const previousMerchants = data?.periodComparison?.merchants ?? [];
   const previousTotals = data?.periodComparison?.totals ?? null;
@@ -247,22 +237,7 @@ function RouteComponent() {
     });
   };
 
-  const lensView: ViewSearch = viewSearchSchema.parse({
-    from: search.from,
-    to: search.to,
-    categories: search.categories,
-    merchants: search.merchants,
-    transactionId: search.transactionId,
-    q: search.q,
-    review: search.review,
-    noMerchant: search.noMerchant,
-    side: search.side,
-    min: search.min,
-    max: search.max,
-    sort: search.sort,
-    page: search.page,
-    pageSize: search.pageSize,
-  });
+  const lensView: ViewSearch = parseLensView(search);
 
   const handleDateRangeChange = (newDateRange: DateRange | undefined) => {
     navigate({
@@ -322,325 +297,59 @@ function RouteComponent() {
           }
         />
 
-        {/* Row 1 — how the period reads at a glance. The standalone period
-            insights widget is gone: every KPI carries its own comparison
-            badge, so each number sits next to its context. */}
-        <DashboardPanel
-          title="Cash flow overview"
-          className="gap-2 py-3 sm:py-3"
-          actions={
-            previousTotals ? (
-              <SegmentedControl
-                value={comparisonBasis}
-                options={[
-                  { value: "average", label: "vs Average" },
-                  { value: "previous", label: "vs Previous period" },
-                ]}
-                onChange={setComparisonBasis}
-              />
-            ) : undefined
-          }
-        >
-          <ChartFrame
-            isLoading={isLoading}
-            isEmpty={!stats?.stats.totalTransactions}
-            emptyTitle="No activity yet"
-            emptyDescription="Add transactions to see your income and spending."
-          >
-            <Stats
-              data={stats}
-              previous={previousTotals}
-              previousRange={previousRange}
-              basis={comparisonBasis}
-              onMetricSelect={(side, title) => {
-                const categories = [
-                  ...new Set(
-                    [
-                      ...(side !== "expense"
-                        ? (data?.incomeCategoryData ?? [])
-                        : []),
-                      ...(side !== "income" ? (data?.categoryData ?? []) : []),
-                    ].map(({ category }) => category.id),
-                  ),
-                ];
-                if (categories.length)
-                  openInsightsLens(title, { side, categories });
-              }}
-              selectable={{
-                income: !!data?.incomeCategoryData.length,
-                expense: !!data?.categoryData.length,
-                all: !!(
-                  data?.incomeCategoryData.length || data?.categoryData.length
-                ),
-              }}
-            />
-          </ChartFrame>
-        </DashboardPanel>
+        <CashFlowPanel
+          data={data}
+          isLoading={isLoading}
+          previousTotals={previousTotals}
+          previousRange={previousRange}
+          openInsightsLens={openInsightsLens}
+        />
 
-        {/* Row 2 — performance and forecasting. The trend claims ~60% and
-            the upcoming forecast ~40%. Upcoming leads the DOM so the mobile
-            stack keeps it above the trend; the explicit column starts swap
-            them back at lg. */}
         <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <DashboardPanel
-            title="Upcoming"
-            description={`Recurring forecast from today, next ${upcomingDays} days`}
-            className="xl:col-start-2 xl:row-start-1"
-            actions={
-              <SegmentedControl
-                value={String(upcomingDays)}
-                options={[
-                  { value: "7", label: "7 days" },
-                  { value: "14", label: "14 days" },
-                  { value: "30", label: "30 days" },
-                ]}
-                onChange={(value) =>
-                  setUpcomingDays(Number(value) as 7 | 14 | 30)
-                }
-              />
-            }
-          >
-            <div className="space-y-4">
-              {session?.settings?.payAnchorDate ? (
-                <PaydayPill anchorDate={session.settings.payAnchorDate} />
-              ) : null}
-              <UpcomingPanel
-                key={upcomingDays}
-                days={upcomingDays}
-                monthProjection={stats?.stats.monthProjection ?? null}
-              />
-            </div>
-          </DashboardPanel>
-
-          <DashboardPanel
-            title="Monthly trend"
-            description={`Last ${trendMonths} months through ${format(new Date(), "MMM d, yyyy")}`}
-            className="xl:col-start-1 xl:row-start-1"
-            actions={
-              <SegmentedControl
-                value={String(trendMonths)}
-                options={[
-                  { value: "6", label: "6 months" },
-                  { value: "12", label: "12 months" },
-                ]}
-                onChange={(value) => setTrendMonths(Number(value) as 6 | 12)}
-              />
-            }
-          >
-            <MonthlyTrend
-              months={trendMonths}
-              onMonthSelect={(monthKey, side) => {
-                const start = parseISO(`${monthKey}-01`);
-                const end = endOfMonth(start);
-                const today = new Date();
-                const cappedEnd = end > today ? today : end;
-                openInsightsLens(
-                  `${format(start, "MMMM yyyy")} ${side}`,
-                  {
-                    from: format(start, "yyyy-MM-dd"),
-                    to: format(cappedEnd, "yyyy-MM-dd"),
-                    side,
-                  },
-                  { withRange: false },
-                );
-              }}
-            />
-          </DashboardPanel>
+          <UpcomingSection
+            payAnchorDate={session?.settings?.payAnchorDate}
+            monthProjection={stats?.stats.monthProjection ?? null}
+          />
+          <MonthlyTrendSection openInsightsLens={openInsightsLens} />
         </div>
 
-        {/* Row 3 — where the money went: two complementary breakdowns of the
-            same period, side by side. */}
         <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
-          <DashboardPanel
-            title="Spending breakdown"
-            actions={
-              <>
-                <SegmentedControl
-                  value={showIncome ? "income" : "expenses"}
-                  options={[
-                    { value: "expenses", label: "Expenses" },
-                    { value: "income", label: "Income" },
-                  ]}
-                  onChange={(value) => setShowIncome(value === "income")}
-                />
-                {!showIncome && (
-                  <SegmentedControl
-                    value={percentMode}
-                    options={[
-                      { value: "income", label: "% of income" },
-                      { value: "spending", label: "% of spending" },
-                    ]}
-                    onChange={setPercentMode}
-                  />
-                )}
-              </>
-            }
-          >
-            <ChartFrame
-              isLoading={isLoading}
-              isEmpty={!categoryData?.length}
-              className="h-full"
-              emptyTitle={showIncome ? "No income data" : "No category data"}
-              emptyDescription={
-                showIncome
-                  ? "Add income transactions to see an income breakdown."
-                  : "Add transactions to see a spending breakdown."
-              }
-            >
-              {categoryData ? (
-                <CategoryPieChart
-                  data={categoryData}
-                  previous={showIncome ? undefined : previousCategories}
-                  from={range.from}
-                  to={range.to}
-                  embedded
-                  percentBasis={
-                    !showIncome && percentMode === "income"
-                      ? {
-                          total: stats?.stats.totalIncome ?? 0,
-                          label: "of income",
-                        }
-                      : undefined
-                  }
-                  onCategorySelect={(categories, label) =>
-                    openInsightsLens(label, {
-                      categories,
-                      side: showIncome ? "income" : "expense",
-                    })
-                  }
-                />
-              ) : null}
-            </ChartFrame>
-          </DashboardPanel>
-
-          <DashboardPanel title="Income flow">
-            <ChartFrame
-              isLoading={isLoading}
-              isEmpty={!data?.sankeyData.totalIncome}
-              emptyTitle="No income data"
-              emptyDescription="Add income transactions to see your income flow."
-            >
-              {data ? (
-                <IncomeExpenseSankey
-                  data={data.sankeyData}
-                  from={range.from}
-                  to={range.to}
-                  onCategorySelect={(categories, label) =>
-                    openInsightsLens(label, {
-                      categories,
-                      side: "expense",
-                    })
-                  }
-                />
-              ) : null}
-            </ChartFrame>
-          </DashboardPanel>
+          <SpendingBreakdownSection
+            data={data}
+            range={range}
+            stats={stats}
+            previousCategories={previousCategories}
+            isLoading={isLoading}
+            openInsightsLens={openInsightsLens}
+          />
+          <IncomeFlowPanel
+            data={data}
+            range={range}
+            isLoading={isLoading}
+            openInsightsLens={openInsightsLens}
+          />
         </div>
 
-        {/* Row 4 — transaction-level insights. Equal thirds at xl; at md the
-            two lists pair up and the spend calendar spans the row (its grid
-            caps its own width and centers, so the wide cell is breathing
-            room, not a stretched chart). */}
         <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 xl:grid-cols-3">
-          <DashboardPanel title="Top merchants">
-            <ChartFrame
-              isLoading={isLoading}
-              isEmpty={!data?.merchantStats.length}
-              emptyTitle="No merchant data"
-              emptyDescription="Merchant breakdown will appear once you have transactions with merchants."
-            >
-              <MerchantStats
-                data={data?.merchantStats}
-                previous={previousMerchants}
-                totalSpending={Math.abs(stats?.stats.totalExpenses ?? 0)}
-                from={range.from}
-                to={range.to}
-                comparisonLabel={`vs ${previousLabel}`}
-                onMerchantSelect={(merchantId, title) =>
-                  openInsightsLens(title, {
-                    merchants: [merchantId],
-                    side: "expense",
-                  })
-                }
-                onViewAll={() =>
-                  openInsightsLens("Merchant spending", {
-                    side: "expense",
-                    sort: "amount",
-                  })
-                }
-              />
-            </ChartFrame>
-          </DashboardPanel>
-
-          <DashboardPanel title="Largest transactions">
-            <ChartFrame
-              isLoading={isLoading}
-              isEmpty={!data?.transactionStats.length}
-              emptyTitle="No transaction data"
-              emptyDescription="Largest transactions will appear once you have reviewed transactions."
-            >
-              <TransactionStats
-                data={data?.transactionStats}
-                from={range.from}
-                to={range.to}
-                onTransactionSelect={(transactionId, title) =>
-                  openInsightsLens(title, {
-                    transactionId,
-                    transaction: transactionId,
-                  })
-                }
-                onViewAll={() =>
-                  openInsightsLens("Largest transactions", {
-                    side: "expense",
-                    sort: "amount",
-                  })
-                }
-              />
-            </ChartFrame>
-          </DashboardPanel>
-
-          <DashboardPanel
-            title="Spend calendar"
-            className="md:col-span-2 xl:col-span-1"
-            actions={
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 sm:size-8"
-                  aria-label="Previous month"
-                  onClick={() =>
-                    setCalendarMonth(shiftMonth(calendarMonth, -1))
-                  }
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <span className="min-w-24 text-center text-sm font-medium whitespace-nowrap">
-                  {format(parseISO(`${calendarMonth}-01`), "MMMM yyyy")}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11 sm:size-8"
-                  aria-label="Next month"
-                  onClick={() => setCalendarMonth(shiftMonth(calendarMonth, 1))}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            }
-          >
-            <SpendCalendar
-              month={calendarMonth}
-              onDateSelect={(date) =>
-                openInsightsLens(
-                  format(parseISO(date), "MMM d, yyyy"),
-                  { from: date, to: date, side: "expense" },
-                  { withRange: false },
-                )
-              }
-            />
-          </DashboardPanel>
+          <MerchantStatsPanel
+            data={data}
+            range={range}
+            stats={stats}
+            previousMerchants={previousMerchants}
+            isLoading={isLoading}
+            previousLabel={previousLabel}
+            openInsightsLens={openInsightsLens}
+          />
+          <TransactionStatsPanel
+            data={data}
+            range={range}
+            isLoading={isLoading}
+            openInsightsLens={openInsightsLens}
+          />
+          <SpendCalendarPanel
+            rangeStartMonth={rangeStartMonth}
+            openInsightsLens={openInsightsLens}
+          />
         </div>
       </div>
 
@@ -658,45 +367,6 @@ function RouteComponent() {
           onClose={closeLens}
         />
       ) : null}
-    </div>
-  );
-}
-
-function DashboardPanel(props: PanelProps) {
-  return <Panel {...props} variant="dashboard" />;
-}
-
-/**
- * Small pill-style toggle used by the dashboard panel headers. Mirrors the
- * visual language of the Expenses/Income switch on the spending breakdown.
- */
-function SegmentedControl<T extends string>({
-  value,
-  options,
-  onChange,
-}: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="flex w-fit flex-wrap items-center gap-0.5 rounded-lg border border-border/70 bg-muted/40 p-0.5">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "min-h-8 px-2.5 rounded-md cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-            value === option.value
-              ? "bg-card text-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <span className="text-xs font-medium">{option.label}</span>
-        </button>
-      ))}
     </div>
   );
 }

@@ -70,6 +70,104 @@ export interface CategoryTreeTableProps {
   onCreateCategory: () => void;
 }
 
+function CategoryTableToolbar({
+  searchQuery,
+  countLabel,
+  onSearchChange,
+  onCreateCategory,
+}: {
+  searchQuery: string;
+  countLabel: string;
+  onSearchChange: (value: string) => void;
+  onCreateCategory: () => void;
+}) {
+  return (
+    <ManagementToolbar
+      search={
+        <ManagementToolbarSearch
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
+          placeholder="Search parent, group, or child categories..."
+          aria-label="Search categories"
+        />
+      }
+      count={countLabel}
+      actions={
+        <Button size="sm" onClick={onCreateCategory}>
+          <PlusIcon className="mr-1.5 h-4 w-4" />
+          New
+        </Button>
+      }
+    />
+  );
+}
+
+function CategoryTableHead() {
+  return (
+    <ManagementTableHead>
+      <tr>
+        <ManagementTableHeaderCell className="w-[28%]">
+          Category
+        </ManagementTableHeaderCell>
+        <ManagementTableHeaderCell align="right" className="w-[11%]">
+          Direct usage
+        </ManagementTableHeaderCell>
+        <ManagementTableHeaderCell align="right" className="w-[13%]">
+          Transaction value
+        </ManagementTableHeaderCell>
+        <ManagementTableHeaderCell className="w-[12%]">
+          Last activity
+        </ManagementTableHeaderCell>
+        <ManagementTableHeaderCell className="w-[20%]">
+          Settings
+        </ManagementTableHeaderCell>
+        <ManagementTableHeaderCell align="right" className="w-[16%]">
+          Actions
+        </ManagementTableHeaderCell>
+      </tr>
+    </ManagementTableHead>
+  );
+}
+
+function CategoryTableState({
+  isLoading,
+  categoryCount,
+  rowCount,
+}: {
+  isLoading: boolean;
+  categoryCount: number;
+  rowCount: number;
+}) {
+  if (isLoading) {
+    return (
+      <ManagementTableState
+        state="loading"
+        loadingLabel="Loading categories"
+        loadingRows={6}
+      />
+    );
+  }
+  if (categoryCount === 0) {
+    return (
+      <ManagementTableState
+        state="empty"
+        title="No categories yet"
+        description="Create your first category to organize transactions."
+      />
+    );
+  }
+  if (rowCount === 0) {
+    return (
+      <ManagementTableState
+        state="empty"
+        title="No categories match your search"
+        description="Try a parent, group, or child category name or icon."
+      />
+    );
+  }
+  return null;
+}
+
 export function CategoryTreeTable({
   categories,
   usageById,
@@ -135,67 +233,22 @@ export function CategoryTreeTable({
       aria-labelledby="taxonomy-tab-categories"
       aria-label="Categories"
       toolbar={
-        <ManagementToolbar
-          search={
-            <ManagementToolbarSearch
-              value={searchQuery}
-              onChange={(event) => handleSearchChange(event.target.value)}
-              placeholder="Search parent, group, or child categories..."
-              aria-label="Search categories"
-            />
-          }
-          count={countLabel}
-          actions={
-            <Button size="sm" onClick={onCreateCategory}>
-              <PlusIcon className="mr-1.5 h-4 w-4" />
-              New
-            </Button>
-          }
+        <CategoryTableToolbar
+          searchQuery={searchQuery}
+          countLabel={countLabel}
+          onSearchChange={handleSearchChange}
+          onCreateCategory={onCreateCategory}
         />
       }
     >
-      {isLoading ? (
-        <ManagementTableState
-          state="loading"
-          loadingLabel="Loading categories"
-          loadingRows={6}
-        />
-      ) : categories.length === 0 ? (
-        <ManagementTableState
-          state="empty"
-          title="No categories yet"
-          description="Create your first category to organize transactions."
-        />
-      ) : rows.length === 0 ? (
-        <ManagementTableState
-          state="empty"
-          title="No categories match your search"
-          description="Try a parent, group, or child category name or icon."
-        />
-      ) : (
+      <CategoryTableState
+        isLoading={isLoading}
+        categoryCount={categories.length}
+        rowCount={rows.length}
+      />
+      {isLoading || categories.length === 0 || rows.length === 0 ? null : (
         <ManagementTable aria-label="Categories">
-          <ManagementTableHead>
-            <tr>
-              <ManagementTableHeaderCell className="w-[28%]">
-                Category
-              </ManagementTableHeaderCell>
-              <ManagementTableHeaderCell align="right" className="w-[11%]">
-                Direct usage
-              </ManagementTableHeaderCell>
-              <ManagementTableHeaderCell align="right" className="w-[13%]">
-                Transaction value
-              </ManagementTableHeaderCell>
-              <ManagementTableHeaderCell className="w-[12%]">
-                Last activity
-              </ManagementTableHeaderCell>
-              <ManagementTableHeaderCell className="w-[20%]">
-                Settings
-              </ManagementTableHeaderCell>
-              <ManagementTableHeaderCell align="right" className="w-[16%]">
-                Actions
-              </ManagementTableHeaderCell>
-            </tr>
-          </ManagementTableHead>
+          <CategoryTableHead />
           <ManagementTableBody>
             {rows.map((row) => {
               const { category } = row;

@@ -18,7 +18,7 @@ interface CategorySelectProps {
   showActionButtons?: boolean;
 }
 
-export const formatCategory = (category: Category) => {
+const formatCategory = (category: Category) => {
   if (category.parentCategory) {
     return (
       <span className="flex items-center gap-1">
@@ -27,15 +27,6 @@ export const formatCategory = (category: Category) => {
         {category.name}
       </span>
     );
-  }
-  return category.name;
-};
-
-type CategoryText = { name: string; parentCategory?: { name: string } | null };
-
-export const formatCategoryText = (category: CategoryText) => {
-  if (category.parentCategory) {
-    return `${category.parentCategory.name} → ${category.name}`;
   }
   return category.name;
 };

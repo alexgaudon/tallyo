@@ -36,6 +36,7 @@ export function IncomeExpenseSankey({
       ? groups.slice(0, MAX_VISIBLE_GROUPS - 1)
       : groups;
   const tail = groups.slice(visible.length);
+  const tailGroups = new Set(tail);
   const net = data.totalIncome - data.totalExpenses;
   const netColor = net < 0 ? "var(--expense)" : "var(--savings)";
 
@@ -217,7 +218,7 @@ export function IncomeExpenseSankey({
           <ul className="mt-1 divide-y divide-border/60">
             {groups
               .filter(
-                (group) => group.categories.length > 1 || tail.includes(group),
+                (group) => group.categories.length > 1 || tailGroups.has(group),
               )
               .flatMap((group) =>
                 group.categories.map((category) => (

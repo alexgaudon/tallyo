@@ -51,6 +51,10 @@ interface ActionButton {
   disabled?: boolean;
 }
 
+const EMPTY_ACTION_BUTTONS: ActionButton[] = [];
+const EMPTY_ENTITY_IDS: string[] = [];
+const formatEntityName = <T extends Entity>(entity: T) => entity.name;
+
 interface EntitySelectProps<T extends Entity> {
   value?: string | null;
   onValueChange: (value: string | null) => void;
@@ -188,9 +192,9 @@ function MobileEntityList<T extends Entity>({
       </div>
       {showActionButtons && actionButtons.length > 0 ? (
         <div className="border-t p-2 space-y-1 shrink-0">
-          {actionButtons.map((action, index) => (
+          {actionButtons.map((action) => (
             <Button
-              key={`${action.label}-${index}`}
+              key={action.label}
               variant={action.variant || "ghost"}
               size="sm"
               className="w-full justify-start min-h-10"
@@ -209,24 +213,192 @@ function MobileEntityList<T extends Entity>({
   );
 }
 
+function EntitySelectTrigger<T extends Entity>({
+  value,
+  selectedEntity,
+  formatEntity,
+  placeholder,
+  className,
+  disabled,
+  open,
+  isMobile,
+  hasSharedPicker,
+  onOpenSharedPicker,
+}: {
+  value?: string | null;
+  selectedEntity: T | null | undefined;
+  formatEntity: (entity: T) => ReactNode;
+  placeholder: string;
+  className?: string;
+  disabled: boolean;
+  open: boolean;
+  isMobile: boolean;
+  hasSharedPicker: boolean;
+  onOpenSharedPicker: () => void;
+}) {
+  const opensSharedPicker = isMobile && hasSharedPicker;
+  return (
+    <Button
+      variant="outline"
+      aria-haspopup="listbox"
+      aria-expanded={opensSharedPicker ? false : open}
+      className={cn(
+        "w-full min-h-10 justify-between gap-2 text-sm border-input/50",
+        !value && "text-muted-foreground",
+        className,
+      )}
+      disabled={disabled}
+      onClick={
+        opensSharedPicker
+          ? (event) => {
+              event.preventDefault();
+              onOpenSharedPicker();
+            }
+          : undefined
+      }
+    >
+      <div className="flex-1 min-w-0 truncate text-left">
+        {selectedEntity ? formatEntity(selectedEntity) : placeholder}
+      </div>
+      <ChevronsUpDownIcon className="h-3.5 w-3.5 shrink-0 opacity-50" />
+    </Button>
+  );
+}
+
+function EntityActionButtons({
+  actionButtons,
+  onAction,
+  size = "sm",
+  className,
+}: {
+  actionButtons: ActionButton[];
+  onAction: (action: ActionButton) => void;
+  size?: "sm" | "default";
+  className?: string;
+}) {
+  return (
+    <div className={cn("border-t p-2 space-y-1 shrink-0", className)}>
+      {actionButtons.map((action) => (
+        <Button
+          key={action.label}
+          variant={action.variant || "ghost"}
+          size={size}
+          className="w-full justify-start text-xs h-8"
+          onClick={() => onAction(action)}
+          disabled={action.disabled}
+        >
+          {action.icon ? (
+            <span className="mr-2 h-3 w-3">{action.icon}</span>
+          ) : null}
+          {action.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function EntityCommandContent<T extends Entity>({
+  searchPlaceholder,
+  searchValue,
+  onSearchChange,
+  emptyLabel,
+  showCreateOption,
+  createOptionLabel,
+  onCreateClick,
+  sortedEntities,
+  value,
+  formatEntity,
+  onSelect,
+  actionButtons,
+  showActionButtons,
+  onAction,
+}: {
+  searchPlaceholder: string;
+  searchValue: string;
+  onSearchChange: (value: string) => void;
+  emptyLabel: string;
+  showCreateOption: boolean;
+  createOptionLabel: string;
+  onCreateClick?: () => void;
+  sortedEntities: T[];
+  value?: string | null;
+  formatEntity: (entity: T) => ReactNode;
+  onSelect: (id: string) => void;
+  actionButtons: ActionButton[];
+  showActionButtons: boolean;
+  onAction: (action: ActionButton) => void;
+}) {
+  return (
+    <Command className="w-full flex flex-col min-h-0">
+      <CommandInput
+        placeholder={searchPlaceholder}
+        className="h-10 text-base shrink-0"
+        autoFocus
+        value={searchValue}
+        onValueChange={onSearchChange}
+      />
+      <CommandList className="flex-1 overflow-auto max-h-[300px]">
+        <CommandEmpty className="p-3 text-sm">{emptyLabel}</CommandEmpty>
+        <CommandGroup>
+          {showCreateOption && onCreateClick ? (
+            <CommandItem
+              value={createOptionLabel}
+              onSelect={() => {
+                onCreateClick();
+              }}
+              className="flex items-center gap-2 text-sm h-9"
+            >
+              <PlusIcon className="h-3.5 w-3.5 shrink-0" />
+              <div className="flex-1 min-w-0 wrap-break-word">
+                {createOptionLabel}
+              </div>
+            </CommandItem>
+          ) : null}
+          {sortedEntities.map((entity) => (
+            <CommandItem
+              key={entity.id}
+              value={entity.name}
+              onSelect={() => onSelect(entity.id)}
+              className="group flex items-center gap-2 text-sm h-9"
+            >
+              <CheckIcon
+                className={cn(
+                  "h-3.5 w-3.5 shrink-0",
+                  value === entity.id ? "opacity-100" : "opacity-0",
+                )}
+              />
+              <div className="flex-1 min-w-0 wrap-break-word">
+                {formatEntity(entity)}
+              </div>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+      {showActionButtons && actionButtons.length > 0 ? (
+        <EntityActionButtons actionButtons={actionButtons} onAction={onAction} />
+      ) : null}
+    </Command>
+  );
+}
+
 function EntitySelectInner<T extends Entity>({
   value,
   onValueChange,
   placeholder = "Select an item",
   className,
   entities,
-  formatEntity = (entity) => entity.name,
+  formatEntity = formatEntityName,
   emptyLabel = "No items available",
   disabled = false,
   searchPlaceholder = "Search...",
   showCreateOption = false,
   createOptionLabel = "Create new...",
   onCreateClick,
-  actionButtons = [],
+  actionButtons = EMPTY_ACTION_BUTTONS,
   showActionButtons = false,
   popoverWidth = "w-[400px]",
   drawerTitle,
-  prioritizeEntityIds = [],
+  prioritizeEntityIds = EMPTY_ENTITY_IDS,
 }: EntitySelectProps<T>) {
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
@@ -288,31 +460,24 @@ function EntitySelectInner<T extends Entity>({
     actionButtons,
   ]);
 
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) setSearchValue("");
+  };
+
   const triggerButton = (
-    <Button
-      variant="outline"
-      aria-haspopup="listbox"
-      aria-expanded={isMobile && entityPicker ? false : open}
-      className={cn(
-        "w-full min-h-10 justify-between gap-2 text-sm border-input/50",
-        !value && "text-muted-foreground",
-        className,
-      )}
+    <EntitySelectTrigger
+      value={value}
+      selectedEntity={selectedEntity}
+      formatEntity={formatEntity}
+      placeholder={placeholder}
+      className={className}
       disabled={disabled}
-      onClick={
-        isMobile && entityPicker
-          ? (e) => {
-              e.preventDefault();
-              openSharedPicker();
-            }
-          : undefined
-      }
-    >
-      <div className="flex-1 min-w-0 truncate text-left">
-        {selectedEntity ? formatEntity(selectedEntity) : placeholder}
-      </div>
-      <ChevronsUpDownIcon className="h-3.5 w-3.5 shrink-0 opacity-50" />
-    </Button>
+      open={open}
+      isMobile={isMobile}
+      hasSharedPicker={Boolean(entityPicker)}
+      onOpenSharedPicker={openSharedPicker}
+    />
   );
 
   // Mobile + shared picker: trigger only (one drawer for the whole page)
@@ -320,89 +485,16 @@ function EntitySelectInner<T extends Entity>({
     return triggerButton;
   }
 
-  const commandList = (
-    <Command className="w-full flex flex-col min-h-0">
-      <CommandInput
-        placeholder={searchPlaceholder}
-        className="h-10 text-base shrink-0"
-        autoFocus
-        value={searchValue}
-        onValueChange={setSearchValue}
-      />
-      <CommandList className="flex-1 overflow-auto max-h-[300px]">
-        <CommandEmpty className="p-3 text-sm">{emptyLabel}</CommandEmpty>
-        <CommandGroup>
-          {showCreateOption && onCreateClick ? (
-            <CommandItem
-              value={createOptionLabel}
-              onSelect={() => {
-                onCreateClick();
-                handleClose();
-              }}
-              className="flex items-center gap-2 text-sm h-9"
-            >
-              <PlusIcon className="h-3.5 w-3.5 shrink-0" />
-              <div className="flex-1 min-w-0 wrap-break-word">
-                {createOptionLabel}
-              </div>
-            </CommandItem>
-          ) : null}
-          {sortedEntities.map((entity) => (
-            <CommandItem
-              key={entity.id}
-              value={entity.name}
-              onSelect={() => handleSelect(entity.id)}
-              className="group flex items-center gap-2 text-sm h-9"
-            >
-              <CheckIcon
-                className={cn(
-                  "h-3.5 w-3.5 shrink-0",
-                  value === entity.id ? "opacity-100" : "opacity-0",
-                )}
-              />
-              <div className="flex-1 min-w-0 wrap-break-word">
-                {formatEntity(entity)}
-              </div>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      </CommandList>
-      {showActionButtons && actionButtons.length > 0 ? (
-        <div className="border-t p-2 space-y-1 shrink-0">
-          {actionButtons.map((action, index) => (
-            <Button
-              key={`${action.label}-${index}`}
-              variant={action.variant || "ghost"}
-              size="sm"
-              className="w-full justify-start text-xs h-8"
-              onClick={() => {
-                action.onClick();
-                handleClose();
-              }}
-              disabled={action.disabled}
-            >
-              {action.icon ? (
-                <span className="mr-2 h-3 w-3">{action.icon}</span>
-              ) : null}
-              {action.label}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-    </Command>
-  );
+  const runAction = (action: ActionButton) => {
+    action.onClick();
+    handleClose();
+  };
 
   // Mobile fallback without provider:
   // use Popover with MobileEntityList when open (no vaul)
   if (isMobile) {
     return (
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setSearchValue("");
-        }}
-      >
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
         {open ? (
           <PopoverContent
@@ -416,9 +508,7 @@ function EntitySelectInner<T extends Entity>({
               value={value}
               searchValue={searchValue}
               onSearchChange={setSearchValue}
-              onSelect={(id) => {
-                handleSelect(id);
-              }}
+              onSelect={handleSelect}
               formatEntity={formatEntity}
               emptyLabel={emptyLabel}
               searchPlaceholder={searchPlaceholder}
@@ -442,17 +532,35 @@ function EntitySelectInner<T extends Entity>({
   }
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setSearchValue("");
-      }}
-    >
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
       {open ? (
         <PopoverContent className={cn(popoverWidth, "p-0")}>
-          <div className="flex flex-col">{commandList}</div>
+          <div className="flex flex-col">
+            <EntityCommandContent
+              searchPlaceholder={searchPlaceholder}
+              searchValue={searchValue}
+              onSearchChange={setSearchValue}
+              emptyLabel={emptyLabel}
+              showCreateOption={showCreateOption}
+              createOptionLabel={createOptionLabel}
+              onCreateClick={
+                onCreateClick
+                  ? () => {
+                      onCreateClick();
+                      handleClose();
+                    }
+                  : undefined
+              }
+              sortedEntities={sortedEntities}
+              value={value}
+              formatEntity={formatEntity}
+              onSelect={handleSelect}
+              actionButtons={actionButtons}
+              showActionButtons={showActionButtons}
+              onAction={runAction}
+            />
+          </div>
         </PopoverContent>
       ) : null}
     </Popover>

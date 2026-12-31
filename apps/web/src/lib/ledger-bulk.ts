@@ -59,7 +59,8 @@ export function toggleAllVisibleSelection(
 ): string[] {
   if (visibleIds.length === 0) return [];
   const visible = new Set(visibleIds);
-  const allVisibleSelected = visibleIds.every((id) => selectedIds.includes(id));
+  const selected = new Set(selectedIds);
+  const allVisibleSelected = visibleIds.every((id) => selected.has(id));
   if (allVisibleSelected) {
     return selectedIds.filter((id) => !visible.has(id));
   }

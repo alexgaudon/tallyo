@@ -21,6 +21,130 @@ import type {
  * the dashboard aggregates, so the ledger invalidates this whole subtree.
  */
 const dashboardQueryKey = orpc.dashboard.key();
+const sessionQueryKey = ["session"] as const;
+
+function readCategories(
+  queryClient: ReturnType<typeof useQueryClient>,
+  categoriesQueryKey: readonly unknown[],
+): Category[] {
+  return (
+    queryClient.getQueryData<{ categories: Category[] }>(categoriesQueryKey)
+      ?.categories ?? []
+  );
+}
+
+function readMerchants(
+  queryClient: ReturnType<typeof useQueryClient>,
+  merchantsQueryKey: readonly unknown[],
+): MerchantWithKeywordsAndCategory[] {
+  return (
+    queryClient.getQueryData<MerchantWithKeywordsAndCategory[]>(
+      merchantsQueryKey,
+    ) ?? []
+  );
+}
+
+function optimisticOptions<TVars>(
+  queryClient: ReturnType<typeof useQueryClient>,
+  viewKey: readonly unknown[],
+  summaryQueryKey: readonly unknown[],
+  transform: (data: LedgerViewData, vars: TVars) => LedgerViewData,
+) {
+  return {
+    onMutate: async (vars: TVars) => {
+      await queryClient.cancelQueries({ queryKey: viewKey });
+      const previousData = queryClient.getQueryData<LedgerViewData>(viewKey);
+      queryClient.setQueryData<LedgerViewData>(viewKey, (old) =>
+        old ? transform(old, vars) : old,
+      );
+      return { previousData };
+    },
+    onError: (
+      _error: unknown,
+      _vars: TVars,
+      context?: { previousData?: LedgerViewData },
+    ) => {
+      if (context?.previousData !== undefined) {
+        queryClient.setQueryData(viewKey, context.previousData);
+      }
+    },
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: viewKey }),
+        queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
+      ]);
+    },
+  };
+}
+
+function patchUnreviewedSessionCount(
+  queryClient: ReturnType<typeof useQueryClient>,
+  delta: number,
+) {
+  queryClient.setQueryData<{
+    meta?: { unreviewedTransactionCount?: number };
+  }>(sessionQueryKey, (old) => {
+    if (typeof old?.meta?.unreviewedTransactionCount !== "number") return old;
+    return {
+      ...old,
+      meta: {
+        ...old.meta,
+        unreviewedTransactionCount: Math.max(
+          0,
+          old.meta.unreviewedTransactionCount + delta,
+        ),
+      },
+    };
+  });
+}
+
+function invalidateBulkQueries(
+  queryClient: ReturnType<typeof useQueryClient>,
+  keys: {
+    view: readonly unknown[];
+    summary: readonly unknown[];
+    categories: readonly unknown[];
+    merchants: readonly unknown[];
+  },
+) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.view }),
+    queryClient.invalidateQueries({ queryKey: keys.summary }),
+    queryClient.invalidateQueries({ queryKey: dashboardQueryKey }),
+    queryClient.invalidateQueries({ queryKey: keys.categories }),
+    queryClient.invalidateQueries({ queryKey: keys.merchants }),
+  ]);
+}
+
+function buildPendingMap(mutations: {
+  toggleReviewed: { isPending: boolean; variables?: { id: string } };
+  updateCategory: { isPending: boolean; variables?: { id: string } };
+  updateMerchant: { isPending: boolean; variables?: { id: string } };
+  updateNotes: { isPending: boolean; variables?: { id: string } };
+  deleteTransaction: { isPending: boolean; variables?: { id: string } };
+  splitTransaction: { isPending: boolean; variables?: { id: string } };
+}): Record<TransactionPendingKind, string | null> {
+  return {
+    review: mutations.toggleReviewed.isPending
+      ? (mutations.toggleReviewed.variables?.id ?? null)
+      : null,
+    category: mutations.updateCategory.isPending
+      ? (mutations.updateCategory.variables?.id ?? null)
+      : null,
+    merchant: mutations.updateMerchant.isPending
+      ? (mutations.updateMerchant.variables?.id ?? null)
+      : null,
+    notes: mutations.updateNotes.isPending
+      ? (mutations.updateNotes.variables?.id ?? null)
+      : null,
+    remove: mutations.deleteTransaction.isPending
+      ? (mutations.deleteTransaction.variables?.id ?? null)
+      : null,
+    split: mutations.splitTransaction.isPending
+      ? (mutations.splitTransaction.variables?.id ?? null)
+      : null,
+  };
+}
 
 export type LedgerViewData = Awaited<
   ReturnType<typeof orpc.transactions.getView.call>
@@ -58,50 +182,18 @@ export function useTransactionMutations(
   const merchantsQueryKey =
     orpc.merchants.getUserMerchants.queryOptions().queryKey;
 
-  const readCategories = (): Category[] =>
-    queryClient.getQueryData<{ categories: Category[] }>(categoriesQueryKey)
-      ?.categories ?? [];
-
-  const readMerchants = (): MerchantWithKeywordsAndCategory[] =>
-    queryClient.getQueryData<MerchantWithKeywordsAndCategory[]>(
-      merchantsQueryKey,
-    ) ?? [];
-
   const optimistic = <TVars>(
     transform: (data: LedgerViewData, vars: TVars) => LedgerViewData,
-  ) => ({
-    onMutate: async (vars: TVars) => {
-      await queryClient.cancelQueries({ queryKey: view.queryKey });
-      const previousData = queryClient.getQueryData<LedgerViewData>(
-        view.queryKey,
-      );
-      queryClient.setQueryData<LedgerViewData>(view.queryKey, (old) =>
-        old ? transform(old, vars) : old,
-      );
-      return { previousData };
-    },
-    onError: (
-      _error: unknown,
-      _vars: TVars,
-      context?: { previousData?: LedgerViewData },
-    ) => {
-      if (context?.previousData !== undefined) {
-        queryClient.setQueryData(view.queryKey, context.previousData);
-      }
-    },
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: view.queryKey }),
-        queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
-      ]);
-    },
-  });
+  ) =>
+    optimisticOptions(queryClient, view.queryKey, summaryQueryKey, transform);
 
   const updateCategory = useMutation(
     orpc.transactions.updateTransactionCategory.mutationOptions(
       optimistic<{ id: string; categoryId: string | null }>((data, vars) => {
         const category = vars.categoryId
-          ? (readCategories().find((c) => c.id === vars.categoryId) ?? null)
+          ? (readCategories(queryClient, categoriesQueryKey).find(
+              (c) => c.id === vars.categoryId,
+            ) ?? null)
           : null;
         return {
           ...data,
@@ -119,11 +211,15 @@ export function useTransactionMutations(
     orpc.transactions.updateTransactionMerchant.mutationOptions(
       optimistic<{ id: string; merchantId: string | null }>((data, vars) => {
         const merchant = vars.merchantId
-          ? (readMerchants().find((m) => m.id === vars.merchantId) ?? null)
+          ? (readMerchants(queryClient, merchantsQueryKey).find(
+              (m) => m.id === vars.merchantId,
+            ) ?? null)
           : null;
         const autoCategoryId = merchant?.recommendedCategoryId ?? null;
         const category = autoCategoryId
-          ? (readCategories().find((c) => c.id === autoCategoryId) ?? null)
+          ? (readCategories(queryClient, categoriesQueryKey).find(
+              (c) => c.id === autoCategoryId,
+            ) ?? null)
           : null;
         return {
           ...data,
@@ -154,30 +250,13 @@ export function useTransactionMutations(
     ),
   );
 
-  const sessionQueryKey = ["session"] as const;
-
   /**
    * Reviewing a row changes the unreviewed count in the session cache. Patch it
    * directly instead of invalidating `["session"]`, which would refetch the
    * session, meta, and settings on every toggle.
    */
-  const patchUnreviewedCount = (delta: number) => {
-    queryClient.setQueryData<{
-      meta?: { unreviewedTransactionCount?: number };
-    }>(sessionQueryKey, (old) => {
-      if (typeof old?.meta?.unreviewedTransactionCount !== "number") return old;
-      return {
-        ...old,
-        meta: {
-          ...old.meta,
-          unreviewedTransactionCount: Math.max(
-            0,
-            old.meta.unreviewedTransactionCount + delta,
-          ),
-        },
-      };
-    });
-  };
+  const patchUnreviewedCount = (delta: number) =>
+    patchUnreviewedSessionCount(queryClient, delta);
 
   const toggleReviewed = useMutation(
     orpc.transactions.toggleTransactionReviewed.mutationOptions({
@@ -264,15 +343,13 @@ export function useTransactionMutations(
     ),
   );
 
-  const invalidateAfterBulk = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: view.queryKey }),
-      queryClient.invalidateQueries({ queryKey: summaryQueryKey }),
-      queryClient.invalidateQueries({ queryKey: dashboardQueryKey }),
-      queryClient.invalidateQueries({ queryKey: categoriesQueryKey }),
-      queryClient.invalidateQueries({ queryKey: merchantsQueryKey }),
-    ]);
-  };
+  const invalidateAfterBulk = () =>
+    invalidateBulkQueries(queryClient, {
+      view: view.queryKey,
+      summary: summaryQueryKey,
+      categories: categoriesQueryKey,
+      merchants: merchantsQueryKey,
+    });
 
   const bulkUpdateReviewed = useMutation(
     orpc.transactions.bulkUpdateTransactionReviewed.mutationOptions({
@@ -313,7 +390,9 @@ export function useTransactionMutations(
           view.queryKey,
         );
         const category = vars.categoryId
-          ? (readCategories().find((c) => c.id === vars.categoryId) ?? null)
+          ? (readCategories(queryClient, categoriesQueryKey).find(
+              (c) => c.id === vars.categoryId,
+            ) ?? null)
           : null;
         if (previousData) {
           queryClient.setQueryData<LedgerViewData>(
@@ -344,11 +423,15 @@ export function useTransactionMutations(
           view.queryKey,
         );
         const merchant = vars.merchantId
-          ? (readMerchants().find((m) => m.id === vars.merchantId) ?? null)
+          ? (readMerchants(queryClient, merchantsQueryKey).find(
+              (m) => m.id === vars.merchantId,
+            ) ?? null)
           : null;
         const autoCategoryId = merchant?.recommendedCategoryId ?? null;
         const autoCategory = autoCategoryId
-          ? (readCategories().find((c) => c.id === autoCategoryId) ?? null)
+          ? (readCategories(queryClient, categoriesQueryKey).find(
+              (c) => c.id === autoCategoryId,
+            ) ?? null)
           : null;
         if (previousData) {
           queryClient.setQueryData<LedgerViewData>(
@@ -416,24 +499,14 @@ export function useTransactionMutations(
    * The transaction currently in flight for each action, so a row can disable
    * only its own control instead of dimming the whole list. `null` when idle.
    */
-  const pending: Record<TransactionPendingKind, string | null> = {
-    review: toggleReviewed.isPending
-      ? (toggleReviewed.variables?.id ?? null)
-      : null,
-    category: updateCategory.isPending
-      ? (updateCategory.variables?.id ?? null)
-      : null,
-    merchant: updateMerchant.isPending
-      ? (updateMerchant.variables?.id ?? null)
-      : null,
-    notes: updateNotes.isPending ? (updateNotes.variables?.id ?? null) : null,
-    remove: deleteTransaction.isPending
-      ? (deleteTransaction.variables?.id ?? null)
-      : null,
-    split: splitTransaction.isPending
-      ? (splitTransaction.variables?.id ?? null)
-      : null,
-  };
+  const pending = buildPendingMap({
+    toggleReviewed,
+    updateCategory,
+    updateMerchant,
+    updateNotes,
+    deleteTransaction,
+    splitTransaction,
+  });
 
   return {
     updateCategory: updateCategory.mutate,

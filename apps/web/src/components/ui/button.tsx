@@ -1,39 +1,9 @@
 import { type ComponentProps } from "react";
 import { Slot } from "@radix-ui/react-slot";
-import { cva, type VariantProps } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
-
-const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-lg border transition-all duration-[var(--duration-fast)] ease-out-soft active:scale-[0.98]",
-  {
-    variants: {
-      variant: {
-        default:
-          "bg-accent text-accent-foreground border-transparent shadow-glow-sm hover:bg-accent/90 hover:shadow-glow hover:-translate-y-px",
-        destructive:
-          "bg-destructive text-destructive-foreground border-transparent shadow-destructive-sm hover:shadow-destructive hover:-translate-y-[1px]",
-        outline:
-          "bg-transparent border-border text-foreground hover:bg-secondary/60 hover:border-glass-border shadow-none",
-        secondary:
-          "bg-secondary/75 text-secondary-foreground border-glass-border hover:bg-secondary shadow-control",
-        ghost:
-          "bg-transparent text-foreground hover:bg-secondary/55 border-transparent shadow-none",
-        link: "bg-transparent text-primary underline-offset-4 hover:underline border-transparent shadow-none",
-      },
-      size: {
-        default: "h-10 px-4 py-2 has-[>svg]:px-3",
-        sm: "h-8 gap-1.5 px-3 text-xs has-[>svg]:px-2.5 rounded-md",
-        lg: "h-12 px-6 text-base has-[>svg]:px-4 rounded-xl",
-        icon: "size-10",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
-  },
-);
+import { buttonVariants } from "./button-variants";
 
 function Button({
   className,
@@ -56,4 +26,4 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+export { Button };

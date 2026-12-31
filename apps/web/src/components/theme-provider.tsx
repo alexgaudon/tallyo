@@ -1,8 +1,10 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
@@ -42,9 +44,7 @@ function applyThemeColor(theme: Theme) {
     .forEach((meta) => {
       const mode =
         forced ??
-        ((meta.getAttribute("media") ?? "").includes("dark")
-          ? "dark"
-          : "light");
+        (/dark/.test(meta.getAttribute("media") ?? "") ? "dark" : "light");
       meta.setAttribute("content", THEME_COLORS[mode]);
     });
 }
@@ -93,13 +93,18 @@ export function ThemeProvider({
     root.classList.add(theme);
   }, [theme]);
 
-  const value = {
-    theme,
-    setTheme: (theme: Theme) => {
+  const setThemeValue = useCallback(
+    (theme: Theme) => {
       localStorage.setItem(storageKey, theme);
       setTheme(theme);
     },
-  };
+    [storageKey],
+  );
+
+  const value = useMemo(
+    () => ({ theme, setTheme: setThemeValue }),
+    [theme, setThemeValue],
+  );
 
   return (
     <ThemeProviderContext.Provider {...props} value={value}>

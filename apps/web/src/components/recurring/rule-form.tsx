@@ -1,13 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { format, parseISO } from "date-fns";
-import { CalendarIcon } from "lucide-react";
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { format } from "date-fns";
+import type { FormEventHandler } from "react";
+import { type UseFormReturn, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { DateFormField } from "@/components/ui/date-form-field";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import {
   Form,
@@ -18,11 +17,6 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -112,31 +106,25 @@ function invalidateRecurring() {
   });
 }
 
-/**
- * Create/update form for recurring rules. One component for both modes so the
- * fields never drift; `mode` picks the mutation and button copy.
- */
-export function RuleForm({
+export interface RuleFormController {
+  form: UseFormReturn<FormValues>;
+  isPending: boolean;
+  isDirty: boolean;
+  submit: FormEventHandler<HTMLFormElement>;
+  reset: () => void;
+}
+
+export function useRuleForm({
   mode,
   rule,
   prefill,
-  callback,
-  formId,
-  hideSubmit = false,
-  onDirtyChange,
-  onPendingChange,
+  onSaved,
 }: {
   mode: "create" | "edit";
   rule?: RecurringRule;
   prefill?: RuleFormPrefill;
-  callback?: () => void;
-  /** Optional id so a shared drawer footer can submit the form. */
-  formId?: string;
-  /** Hide the inline submit button when the drawer owns the footer actions. */
-  hideSubmit?: boolean;
-  onDirtyChange?: (dirty: boolean) => void;
-  onPendingChange?: (pending: boolean) => void;
-}) {
+  onSaved?: () => void;
+}): RuleFormController {
   const form = useForm<FormValues>({
     defaultValues:
       mode === "edit" && rule ? ruleToFormValues(rule) : toFormValues(prefill),
@@ -150,21 +138,9 @@ export function RuleForm({
     orpc.recurring.update.mutationOptions({}),
   );
   const isPending = isCreating || isUpdating;
-  const isDirty = form.formState.isDirty;
 
-  useEffect(() => {
-    onDirtyChange?.(isDirty);
-  }, [isDirty, onDirtyChange]);
-
-  useEffect(() => {
-    onPendingChange?.(isPending);
-  }, [isPending, onPendingChange]);
-
-  const isIncome = form.watch("isIncome");
-  const cadence = form.watch("cadence");
-
-  async function onSubmit(values: FormValues) {
-    const [unit, intervalRaw] = cadence.split(":");
+  const submit = form.handleSubmit(async (values) => {
+    const [unit, intervalRaw] = values.cadence.split(":");
     const interval = Number.parseInt(intervalRaw, 10) || 1;
     // Dollars → signed cents, matching the transaction convention.
     const amountInCents = Math.round(Number.parseFloat(values.amount) * 100);
@@ -200,20 +176,50 @@ export function RuleForm({
         toast.success("Recurring rule created");
       }
       invalidateRecurring();
-      callback?.();
+      form.reset();
+      onSaved?.();
     } catch (error) {
       console.error("Failed to save recurring rule:", error);
       toast.error("Failed to save the recurring rule");
     }
-  }
+  });
+
+  return {
+    form,
+    isPending,
+    isDirty: form.formState.isDirty,
+    submit,
+    reset: () => form.reset(),
+  };
+}
+
+/**
+ * Create/update form fields for recurring rules. The owning drawer supplies
+ * the form controller, so form state and dirty/pending status stay with one
+ * component instead of being mirrored through effects.
+ */
+export function RuleForm({
+  form,
+  mode,
+  formId,
+  hideSubmit = false,
+  isPending = false,
+  onSubmit,
+}: {
+  form: UseFormReturn<FormValues>;
+  mode: "create" | "edit";
+  /** Optional id so a shared drawer footer can submit the form. */
+  formId?: string;
+  /** Hide the inline submit button when the drawer owns the footer actions. */
+  hideSubmit?: boolean;
+  isPending?: boolean;
+  onSubmit: FormEventHandler<HTMLFormElement>;
+}) {
+  const isIncome = form.watch("isIncome");
 
   return (
     <Form {...form}>
-      <form
-        id={formId}
-        onSubmit={form.handleSubmit(onSubmit)}
-        className="w-full space-y-4"
-      >
+      <form id={formId} onSubmit={onSubmit} className="w-full space-y-4">
         {/* Expense/Income picker */}
         <div className="flex mb-2">
           <button
@@ -312,43 +318,10 @@ export function RuleForm({
             )}
           />
 
-          <FormField
+          <DateFormField
             control={form.control}
             name="anchorDate"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Last known date</FormLabel>
-                <FormControl>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className="w-full justify-between font-normal"
-                      >
-                        {field.value
-                          ? format(parseISO(field.value), "PPP")
-                          : "Select date"}
-                        <CalendarIcon className="h-4 w-4" />
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={
-                          field.value ? parseISO(field.value) : undefined
-                        }
-                        onSelect={(date) => {
-                          field.onChange(
-                            date ? format(date, "yyyy-MM-dd") : "",
-                          );
-                        }}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
+            label="Last known date"
           />
         </div>
 

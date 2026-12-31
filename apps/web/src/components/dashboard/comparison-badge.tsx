@@ -6,6 +6,27 @@ import { cn, formatValueWithPrivacy } from "@/lib/utils";
  * reads as good. `invertColor` flips the polarity for metrics where down is
  * the better direction (expenses).
  */
+function getBadgeDirection(
+  change: number,
+  invertColor: boolean,
+  isPrivacyMode: boolean,
+) {
+  if (isPrivacyMode) return "Change hidden";
+  if (change === 0) return "Unchanged";
+  const good = invertColor ? change < 0 : change > 0;
+  return good ? "Favourable change" : "Unfavourable change";
+}
+
+function getBadgeColor(
+  change: number,
+  invertColor: boolean,
+  isPrivacyMode: boolean,
+) {
+  if (isPrivacyMode || change === 0) return "text-muted-foreground";
+  const good = invertColor ? change < 0 : change > 0;
+  return good ? "text-income" : "text-expense";
+}
+
 export function ComparisonBadge({
   change,
   invertColor = false,
@@ -22,20 +43,8 @@ export function ComparisonBadge({
   const isPositive = change > 0;
   const isNegative = change < 0;
   const isNeutral = change === 0;
-  const good = invertColor ? isNegative : isPositive;
-  const direction = isPrivacyMode
-    ? "Change hidden"
-    : isNeutral
-      ? "Unchanged"
-      : good
-        ? "Favourable change"
-        : "Unfavourable change";
-  const colorClasses =
-    isNeutral || isPrivacyMode
-      ? "text-muted-foreground"
-      : good
-        ? "text-income"
-        : "text-expense";
+  const direction = getBadgeDirection(change, invertColor, isPrivacyMode);
+  const colorClasses = getBadgeColor(change, invertColor, isPrivacyMode);
 
   return (
     <span

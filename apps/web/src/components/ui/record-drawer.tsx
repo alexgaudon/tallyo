@@ -23,7 +23,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import {
   Dialog,
   DialogDescription,
@@ -185,6 +186,189 @@ function RecordDrawerHeader({
  * nested-overlay stacking; this component adds the dirty-close guard and the
  * shared record layout so every detail surface behaves the same way.
  */
+interface RecordDrawerPanelProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  className?: string;
+  headerProps: Omit<RecordDrawerHeaderProps, "kind">;
+  bodyRef: RefObject<HTMLDivElement | null>;
+  bodyClassName?: string;
+  footerClassName?: string;
+  footerContent: ReactNode;
+  hasFooter: boolean;
+  hasDescription: boolean;
+  onOpenAutoFocus: (event: Event) => void;
+  onCloseAutoFocus: (event: Event) => void;
+  children: ReactNode;
+}
+
+function RecordDrawerBody({
+  bodyRef,
+  bodyClassName,
+  children,
+}: {
+  bodyRef: RefObject<HTMLDivElement | null>;
+  bodyClassName?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      ref={bodyRef}
+      data-slot="record-drawer-body"
+      className={cn(
+        "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6",
+        bodyClassName,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function RecordDrawerFooter({
+  footerClassName,
+  footerContent,
+}: {
+  footerClassName?: string;
+  footerContent: ReactNode;
+}) {
+  return (
+    <footer
+      data-slot="record-drawer-footer"
+      className={cn(
+        "flex shrink-0 flex-col gap-2 border-t border-glass-border px-4 py-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4",
+        footerClassName,
+      )}
+    >
+      {footerContent}
+    </footer>
+  );
+}
+
+function RecordDrawerMobile({
+  open,
+  onOpenChange,
+  className,
+  headerProps,
+  bodyRef,
+  bodyClassName,
+  footerClassName,
+  footerContent,
+  hasFooter,
+  hasDescription,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  children,
+  hasConfirm,
+}: RecordDrawerPanelProps & { hasConfirm: boolean }) {
+  return (
+    <Drawer
+      open={open}
+      onOpenChange={onOpenChange}
+      direction="bottom"
+      shouldScaleBackground={false}
+      autoFocus
+    >
+      <DrawerPortal data-slot="record-drawer-portal">
+        <DrawerOverlay />
+        <DrawerPrimitive.Content
+          data-slot="record-drawer-content"
+          data-record-drawer="mobile"
+          {...(hasDescription ? {} : { "aria-describedby": undefined })}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
+          // Vaul resolves its own copy of Radix Dialog, whose layer stack does
+          // not see sibling AlertDialog/Popover portals. Guarding the drawer
+          // itself keeps confirmation buttons and nested pickers from being
+          // treated as an outside click; Escape still closes unless our own
+          // confirmation is on top.
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => {
+            if (hasConfirm) event.preventDefault();
+          }}
+          className={cn(
+            "menu-surface text-foreground fixed inset-0 z-50 flex flex-col outline-hidden",
+            className,
+          )}
+          style={{
+            paddingTop: "env(safe-area-inset-top)",
+            paddingBottom: "env(safe-area-inset-bottom)",
+          }}
+        >
+          <div
+            aria-hidden="true"
+            className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-foreground/20"
+          />
+          <RecordDrawerHeader kind="drawer" {...headerProps} />
+          <RecordDrawerBody
+            bodyRef={bodyRef}
+            bodyClassName={bodyClassName}
+          >
+            {children}
+          </RecordDrawerBody>
+          {hasFooter ? (
+            <RecordDrawerFooter
+              footerClassName={footerClassName}
+              footerContent={footerContent}
+            />
+          ) : null}
+        </DrawerPrimitive.Content>
+      </DrawerPortal>
+    </Drawer>
+  );
+}
+
+function RecordDrawerDesktop({
+  open,
+  onOpenChange,
+  className,
+  size,
+  headerProps,
+  bodyRef,
+  bodyClassName,
+  footerClassName,
+  footerContent,
+  hasFooter,
+  hasDescription,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+  children,
+}: RecordDrawerPanelProps & { size: RecordDrawerSize }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogPortal data-slot="record-drawer-portal">
+        <DialogOverlay className="bg-overlay/40" />
+        <DialogPrimitive.Content
+          data-slot="record-drawer-content"
+          data-record-drawer="desktop"
+          {...(hasDescription ? {} : { "aria-describedby": undefined })}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
+          className={cn(
+            "menu-surface motion-lens fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col overflow-hidden border-l border-glass-border shadow-glass-lg outline-hidden",
+            RECORD_DRAWER_WIDTHS[size],
+            className,
+          )}
+        >
+          <RecordDrawerHeader kind="dialog" {...headerProps} />
+          <RecordDrawerBody
+            bodyRef={bodyRef}
+            bodyClassName={bodyClassName}
+          >
+            {children}
+          </RecordDrawerBody>
+          {hasFooter ? (
+            <RecordDrawerFooter
+              footerClassName={footerClassName}
+              footerContent={footerContent}
+            />
+          ) : null}
+        </DialogPrimitive.Content>
+      </DialogPortal>
+    </Dialog>
+  );
+}
+
 export function RecordDrawer({
   open,
   onOpenChange,
@@ -222,12 +406,17 @@ export function RecordDrawer({
   const [confirmReason, setConfirmReason] = useState<ConfirmReason | null>(
     null,
   );
+  const [wasOpen, setWasOpen] = useState(open);
+
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) setConfirmReason(null);
+  }
 
   useLayoutEffect(() => {
     openRef.current = open;
     dirtyRef.current = Boolean(dirty);
-    confirmReasonRef.current = confirmReason;
-  }, [open, dirty, confirmReason]);
+  }, [open, dirty]);
 
   useLayoutEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -239,11 +428,9 @@ export function RecordDrawer({
     wasOpenRef.current = open;
   }, [open]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) return;
     allowCloseRef.current = false;
-    confirmReasonRef.current = null;
-    setConfirmReason(null);
   }, [open]);
 
   useEffect(() => {
@@ -285,11 +472,20 @@ export function RecordDrawer({
     ),
   });
 
-  useEffect(() => {
-    if (blocker.status === "blocked") {
-      openDiscardConfirm("navigation");
+  const activeConfirmReason: ConfirmReason | null =
+    confirmReason ?? (blocker.status === "blocked" ? "navigation" : null);
+
+  useLayoutEffect(() => {
+    confirmReasonRef.current = activeConfirmReason;
+  }, [activeConfirmReason]);
+
+  useLayoutEffect(() => {
+    if (blocker.status !== "blocked") return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) {
+      confirmReturnFocusRef.current = active;
     }
-  }, [blocker.status, openDiscardConfirm]);
+  }, [blocker.status]);
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -386,7 +582,7 @@ export function RecordDrawer({
 
   const confirmDialog = (
     <AlertDialog
-      open={confirmReason !== null}
+      open={activeConfirmReason !== null}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) handleCancelDiscard();
       }}
@@ -423,71 +619,29 @@ export function RecordDrawer({
     </AlertDialog>
   );
 
+  const panelProps: RecordDrawerPanelProps = {
+    open,
+    onOpenChange: handleOpenChange,
+    className,
+    headerProps: sharedHeaderProps,
+    bodyRef,
+    bodyClassName,
+    footerClassName,
+    footerContent,
+    hasFooter,
+    hasDescription,
+    onOpenAutoFocus: handleOpenAutoFocus,
+    onCloseAutoFocus: handleCloseAutoFocus,
+    children,
+  };
+
   if (!isDesktop) {
     return (
       <>
-        <Drawer
-          open={open}
-          onOpenChange={handleOpenChange}
-          direction="bottom"
-          shouldScaleBackground={false}
-          autoFocus
-        >
-          <DrawerPortal data-slot="record-drawer-portal">
-            <DrawerOverlay />
-            <DrawerPrimitive.Content
-              data-slot="record-drawer-content"
-              data-record-drawer="mobile"
-              {...(hasDescription ? {} : { "aria-describedby": undefined })}
-              onOpenAutoFocus={handleOpenAutoFocus}
-              onCloseAutoFocus={handleCloseAutoFocus}
-              // Vaul resolves its own copy of Radix Dialog, whose layer stack
-              // does not see sibling AlertDialog/Popover portals. Guarding the
-              // drawer itself keeps confirmation buttons and nested pickers
-              // from being treated as an outside click; Escape still closes
-              // unless our own confirmation is on top.
-              onPointerDownOutside={(event) => event.preventDefault()}
-              onEscapeKeyDown={(event) => {
-                if (confirmReasonRef.current !== null) event.preventDefault();
-              }}
-              className={cn(
-                "menu-surface text-foreground fixed inset-0 z-50 flex flex-col outline-hidden",
-                className,
-              )}
-              style={{
-                paddingTop: "env(safe-area-inset-top)",
-                paddingBottom: "env(safe-area-inset-bottom)",
-              }}
-            >
-              <div
-                aria-hidden="true"
-                className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-foreground/20"
-              />
-              <RecordDrawerHeader kind="drawer" {...sharedHeaderProps} />
-              <div
-                ref={bodyRef}
-                data-slot="record-drawer-body"
-                className={cn(
-                  "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6",
-                  bodyClassName,
-                )}
-              >
-                {children}
-              </div>
-              {hasFooter ? (
-                <footer
-                  data-slot="record-drawer-footer"
-                  className={cn(
-                    "flex shrink-0 flex-col gap-2 border-t border-glass-border px-4 py-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4",
-                    footerClassName,
-                  )}
-                >
-                  {footerContent}
-                </footer>
-              ) : null}
-            </DrawerPrimitive.Content>
-          </DrawerPortal>
-        </Drawer>
+        <RecordDrawerMobile
+          {...panelProps}
+          hasConfirm={activeConfirmReason !== null}
+        />
         {confirmDialog}
       </>
     );
@@ -495,46 +649,7 @@ export function RecordDrawer({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogPortal data-slot="record-drawer-portal">
-          <DialogOverlay className="bg-overlay/40" />
-          <DialogPrimitive.Content
-            data-slot="record-drawer-content"
-            data-record-drawer="desktop"
-            {...(hasDescription ? {} : { "aria-describedby": undefined })}
-            onOpenAutoFocus={handleOpenAutoFocus}
-            onCloseAutoFocus={handleCloseAutoFocus}
-            className={cn(
-              "menu-surface motion-lens fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col overflow-hidden border-l border-glass-border shadow-glass-lg outline-hidden",
-              RECORD_DRAWER_WIDTHS[size],
-              className,
-            )}
-          >
-            <RecordDrawerHeader kind="dialog" {...sharedHeaderProps} />
-            <div
-              ref={bodyRef}
-              data-slot="record-drawer-body"
-              className={cn(
-                "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6",
-                bodyClassName,
-              )}
-            >
-              {children}
-            </div>
-            {hasFooter ? (
-              <footer
-                data-slot="record-drawer-footer"
-                className={cn(
-                  "flex shrink-0 flex-col gap-2 border-t border-glass-border px-4 py-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4",
-                  footerClassName,
-                )}
-              >
-                {footerContent}
-              </footer>
-            ) : null}
-          </DialogPrimitive.Content>
-        </DialogPortal>
-      </Dialog>
+      <RecordDrawerDesktop {...panelProps} size={size} />
       {confirmDialog}
     </>
   );

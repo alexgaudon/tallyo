@@ -37,14 +37,9 @@ export function ReviewCard({
 }: ReviewCardProps) {
   const count = transactions.length;
   const [index, setIndex] = useState(0);
+  const safeIndex = Math.min(index, Math.max(0, count - 1));
 
-  useEffect(() => {
-    if (index > count - 1) {
-      setIndex(Math.max(0, count - 1));
-    }
-  }, [count, index]);
-
-  const transaction = transactions[index];
+  const transaction = transactions[safeIndex];
   const [note, setNote] = useState(transaction?.notes ?? "");
 
   useEffect(() => {
@@ -66,15 +61,15 @@ export function ReviewCard({
   return (
     <Panel
       title="Review queue"
-      description={`${count - index} of ${count} remaining`}
+      description={`${count - safeIndex} of ${count} remaining`}
       actions={
         <div className="flex items-center gap-1">
           <Button
             variant="outline"
             size="icon"
             className="size-9"
-            disabled={index === 0}
-            onClick={() => setIndex((prev) => Math.max(0, prev - 1))}
+            disabled={safeIndex === 0}
+            onClick={() => setIndex(Math.max(0, safeIndex - 1))}
             aria-label="Previous transaction"
           >
             <ChevronLeft className="size-4" />
@@ -83,8 +78,8 @@ export function ReviewCard({
             variant="outline"
             size="icon"
             className="size-9"
-            disabled={index >= count - 1}
-            onClick={() => setIndex((prev) => Math.min(count - 1, prev + 1))}
+            disabled={safeIndex >= count - 1}
+            onClick={() => setIndex(Math.min(count - 1, safeIndex + 1))}
             aria-label="Next transaction"
           >
             <ChevronRight className="size-4" />
@@ -211,8 +206,8 @@ export function ReviewCard({
           <Button
             variant="outline"
             className="h-11 flex-1"
-            onClick={() => setIndex((prev) => Math.min(count - 1, prev + 1))}
-            disabled={index >= count - 1}
+            onClick={() => setIndex(Math.min(count - 1, safeIndex + 1))}
+            disabled={safeIndex >= count - 1}
           >
             Skip
           </Button>
