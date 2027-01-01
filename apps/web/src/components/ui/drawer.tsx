@@ -35,7 +35,7 @@ function DrawerOverlay({
     <DrawerPrimitive.Overlay
       data-slot="drawer-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-overlay/60 backdrop-blur-sm will-change-transform",
+        "fixed inset-0 z-50 bg-overlay/60 will-change-transform",
         className,
       )}
       {...props}
@@ -51,7 +51,7 @@ function DrawerContent({
 }: ComponentProps<typeof DrawerPrimitive.Content> & { solid?: boolean }) {
   return (
     <DrawerPortal data-slot="drawer-portal">
-      <DrawerOverlay className={solid ? "backdrop-blur-none" : undefined} />
+      <DrawerOverlay />
       <DrawerPrimitive.Content
         data-slot="drawer-content"
         className={cn(
