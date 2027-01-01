@@ -1,7 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 import Loader from "@/components/loader";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,26 @@ export function TransactionsLens({
 }: TransactionsLensProps) {
   const isDesktop = useIsDesktop();
 
+  // A plain overlay keeps the modal visuals and dismissal behavior without
+  // mounting Radix's RemoveScroll wrapper, whose non-passive window wheel
+  // listener scans scrollable ancestors on every wheel tick and makes this
+  // panel's long ledger scroll feel sluggish on desktop. Lock the page here
+  // instead while reserving the scrollbar gutter so nothing shifts.
+  useLayoutEffect(() => {
+    if (!isDesktop) return;
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    const previousScrollbarGutter = root.style.scrollbarGutter;
+    // Reserve the scrollbar gutter before hiding it so the fixed lens does
+    // not jump sideways when the page scrollbar disappears.
+    root.style.scrollbarGutter = "stable";
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previousOverflow;
+      root.style.scrollbarGutter = previousScrollbarGutter;
+    };
+  }, [isDesktop]);
+
   const header = (
     <header className="flex items-start justify-between gap-3 border-b border-glass-border px-4 py-4">
       <div className="min-w-0 space-y-1">
@@ -112,7 +132,11 @@ export function TransactionsLens({
     return (
       <DialogPrimitive.Root open onOpenChange={handleOpenChange}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="motion-fade fixed inset-0 z-50 bg-overlay/40" />
+          <div
+            aria-hidden="true"
+            data-state="open"
+            className="motion-fade pointer-events-auto fixed inset-0 z-50 bg-overlay/40"
+          />
           <DialogPrimitive.Content
             data-slot="transactions-lens"
             aria-describedby={undefined}
