@@ -19,7 +19,7 @@ import type {
   DashboardCategoryData,
   DashboardPeriodComparison,
 } from "../../../../server/src/routers";
-import { formatCategoryText } from "../categories/category-select";
+import { formatCategoryText } from "../categories/format-category";
 
 interface ChartItem {
   id: string;
@@ -33,6 +33,274 @@ interface ChartItem {
 const MIN_CHART_SIZE = 208;
 const MAX_CHART_SIZE = 280;
 const DEFAULT_CHART_SIZE = 236;
+
+function buildCategoryPieDefinition({
+  pieData,
+  activeItemId,
+  isPrivacyMode,
+  percentBasis,
+  percentFor,
+}: {
+  pieData: ReturnType<typeof pie<ChartItem>>;
+  activeItemId: string | null;
+  isPrivacyMode: boolean;
+  percentBasis?: { total: number; label?: string };
+  percentFor: (value: number) => number | null;
+}) {
+  return defineChart({
+    scales: { x: null, y: null },
+    marks: [
+      polar({
+        inset: 4,
+        radiusRatio: 0.96,
+        scales: { angle: null, radius: null },
+        marks: [
+          radialArc(pieData, {
+            key: (datum) => datum.id,
+            innerRadius: ({ radius }) => radius * 0.66,
+            cornerRadius: 2,
+            stroke: "var(--card)",
+            strokeWidth: 2,
+            fill: (datum) => {
+              if (activeItemId !== null && activeItemId !== datum.id) {
+                return `color-mix(in srgb, ${datum.color} 22%, transparent)`;
+              }
+              return datum.color;
+            },
+          }),
+        ],
+      }),
+    ],
+    focus: focusGroupAngle,
+    tooltip: {
+      use: tooltip,
+      content: (points) => {
+        const point = points[0];
+        if (!point) {
+          return { rows: [] };
+        }
+        const pct = percentFor(point.datum.value);
+        const rows = [
+          {
+            label: "Amount",
+            value: `${formatValueWithPrivacy(formatCurrency(point.datum.value), isPrivacyMode)}`,
+          },
+          {
+            label: percentBasis?.label
+              ? `Share ${percentBasis.label}`
+              : "Share",
+            value:
+              pct === null
+                ? "—"
+                : `${formatValueWithPrivacy(`${pct.toFixed(1)}%`, isPrivacyMode)}`,
+          },
+        ];
+        return {
+          title: point.datum.label,
+          color: point.color,
+          rows,
+        };
+      },
+    },
+  });
+}
+
+function renderCategoryLegendRow({
+  item,
+  highlight,
+  activeItemId,
+  isPrivacyMode,
+  previousMap,
+  percentFor,
+  onSelect,
+  onActivate,
+}: {
+  item: ChartItem;
+  highlight: boolean;
+  activeItemId: string | null;
+  isPrivacyMode: boolean;
+  previousMap: Map<string, number>;
+  percentFor: (value: number) => number | null;
+  onSelect: (item: ChartItem) => void;
+  onActivate: (id: string | null) => void;
+}) {
+  const pct = percentFor(item.value);
+  const barPct = pct === null ? 0 : Math.min(100, Math.max(0, pct));
+  const prior = item.categoryIds.flatMap((id) => {
+    const value = previousMap.get(id);
+    return value === undefined ? [] : [Math.abs(value)];
+  });
+  const delta = prior.length
+    ? item.value - prior.reduce((a, b) => a + b, 0)
+    : 0;
+  return (
+    <button
+      key={item.id}
+      type="button"
+      className={`grid min-h-10 w-full cursor-pointer grid-cols-[minmax(0,1fr)_6.75rem_3.5rem] items-center gap-x-2 rounded px-1.5 py-1 text-left transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring ${activeItemId === item.id ? "bg-muted" : ""}`}
+      onClick={() => onSelect(item)}
+      onMouseEnter={highlight ? () => onActivate(item.id) : undefined}
+      onMouseLeave={highlight ? () => onActivate(null) : undefined}
+      onFocus={highlight ? () => onActivate(item.id) : undefined}
+      onBlur={highlight ? () => onActivate(null) : undefined}
+      title={`${item.label}: ${item.count} transactions`}
+    >
+      <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground sm:text-sm">
+        <span
+          aria-hidden
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: item.color }}
+        />
+        <span className="wrap-anywhere">{item.label}</span>
+        {!!delta && !isPrivacyMode && (
+          <span
+            className="shrink-0 text-xs text-muted-foreground"
+            title={`${delta > 0 ? "Up" : "Down"} ${formatCurrency(Math.abs(delta))} vs previous period`}
+          >
+            <span aria-hidden>{delta > 0 ? "↗" : "↘"}</span>
+            <span className="sr-only">
+              {delta > 0 ? " Increases" : " Decreases"} vs previous period
+            </span>
+          </span>
+        )}
+      </span>
+      <CurrencyAmount
+        amount={item.value}
+        className="justify-end text-xs font-medium text-foreground"
+      />
+      <span className="text-right text-xs tabular-nums text-muted-foreground">
+        {pct === null
+          ? "—"
+          : formatValueWithPrivacy(`${pct.toFixed(1)}%`, isPrivacyMode)}
+      </span>
+      <span
+        aria-hidden
+        className="col-span-3 mt-1 h-1 overflow-hidden rounded-full bg-muted"
+      >
+        <span
+          className="block h-full rounded-full"
+          style={{ width: `${barPct}%`, backgroundColor: item.color }}
+        />
+      </span>
+    </button>
+  );
+}
+
+function CategoryPieCanvas({
+  definition,
+  chartSize,
+  totalAmount,
+  centerFontSize,
+  onRender,
+  onFocusChange,
+  onSelect,
+}: {
+  definition: ReturnType<typeof buildCategoryPieDefinition>;
+  chartSize: number;
+  totalAmount: number;
+  centerFontSize: number;
+  onRender: (
+    context: ChartRenderContext<PieDatum<ChartItem>, number, number>,
+  ) => void;
+  onFocusChange: (point: { datum: ChartItem } | null) => void;
+  onSelect: (point: { datum: ChartItem } | null) => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center justify-center">
+      <div
+        className="relative mx-auto"
+        style={{ width: chartSize, height: chartSize }}
+      >
+        <Chart
+          definition={definition}
+          width={chartSize}
+          height={chartSize}
+          ariaLabel="Category breakdown"
+          onRender={onRender}
+          onFocusChange={onFocusChange}
+          onSelect={onSelect}
+        />
+
+        {/* Center Text */}
+        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
+          <div
+            className="font-mono font-semibold tracking-tight tabular-nums whitespace-nowrap text-foreground"
+            style={{ fontSize: centerFontSize, lineHeight: 1.1 }}
+          >
+            <CurrencyAmount
+              amount={totalAmount}
+              className="block whitespace-nowrap text-foreground"
+            />
+          </div>
+          <div className="mt-1 text-xs font-medium text-muted-foreground">
+            Total
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function useResponsiveChartSize() {
+  const [chartSize, setChartSize] = useState(DEFAULT_CHART_SIZE);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = contentRef.current;
+    if (!container) return;
+    const updateSize = (width: number) => {
+      const next =
+        width < 496
+          ? Math.min(MAX_CHART_SIZE, Math.max(MIN_CHART_SIZE, width - 16))
+          : Math.min(
+              MAX_CHART_SIZE,
+              Math.max(MIN_CHART_SIZE, Math.floor(width * 0.4)),
+            );
+      setChartSize(Math.round(next));
+    };
+    updateSize(container.clientWidth);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) updateSize(entry.contentRect.width);
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  return { chartSize, contentRef };
+}
+
+function usePinnedFocusCleanup(
+  chartHostRef: { current: HTMLElement | null },
+  chartInteractionRef: {
+    current: ChartInteractionController<
+      PieDatum<ChartItem>,
+      number,
+      number
+    > | null;
+  },
+) {
+  useEffect(() => {
+    const clearPinnedFocus = () => {
+      chartInteractionRef.current?.setControlledFocus(null);
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const host = chartHostRef.current;
+      if (host && event.target instanceof Node && host.contains(event.target)) {
+        return;
+      }
+      clearPinnedFocus();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") clearPinnedFocus();
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [chartHostRef, chartInteractionRef]);
+}
 
 export function CategoryPieChart({
   data,
@@ -64,8 +332,7 @@ export function CategoryPieChart({
 }) {
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [chartSize, setChartSize] = useState(DEFAULT_CHART_SIZE);
-  const contentRef = useRef<HTMLDivElement | null>(null);
+  const { chartSize, contentRef } = useResponsiveChartSize();
   const chartHostRef = useRef<HTMLElement | null>(null);
   const chartInteractionRef = useRef<ChartInteractionController<
     PieDatum<ChartItem>,
@@ -75,27 +342,6 @@ export function CategoryPieChart({
   const navigate = useNavigate();
   const { data: session } = useSession();
   const isPrivacyMode = session?.settings?.isPrivacyMode ?? false;
-
-  useEffect(() => {
-    const container = contentRef.current;
-    if (!container) return;
-    const updateSize = (width: number) => {
-      const next =
-        width < 496
-          ? Math.min(MAX_CHART_SIZE, Math.max(MIN_CHART_SIZE, width - 16))
-          : Math.min(
-              MAX_CHART_SIZE,
-              Math.max(MIN_CHART_SIZE, Math.floor(width * 0.4)),
-            );
-      setChartSize(Math.round(next));
-    };
-    updateSize(container.clientWidth);
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) updateSize(entry.contentRect.width);
-    });
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
 
   const previousMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -188,33 +434,7 @@ export function CategoryPieChart({
 
   // Clicking a slice pins the chart focus and tooltip. Clear it on outside
   // clicks and Escape so a slice (and the legend row) never stays stuck.
-  useEffect(() => {
-    const clearPinnedFocus = () => {
-      chartInteractionRef.current?.setControlledFocus(null);
-    };
-
-    const handlePointerDown = (event: PointerEvent) => {
-      const host = chartHostRef.current;
-      if (host && event.target instanceof Node && host.contains(event.target)) {
-        return;
-      }
-      clearPinnedFocus();
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        clearPinnedFocus();
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
+  usePinnedFocusCleanup(chartHostRef, chartInteractionRef);
 
   const handleCategoryClick = useCallback(
     (item: ChartItem) => {
@@ -237,61 +457,12 @@ export function CategoryPieChart({
 
   const definition = useMemo(
     () =>
-      defineChart({
-        scales: { x: null, y: null },
-        marks: [
-          polar({
-            inset: 4,
-            radiusRatio: 0.96,
-            scales: { angle: null, radius: null },
-            marks: [
-              radialArc(pieData, {
-                key: (datum) => datum.id,
-                innerRadius: ({ radius }) => radius * 0.66,
-                cornerRadius: 2,
-                stroke: "var(--card)",
-                strokeWidth: 2,
-                fill: (datum) => {
-                  if (activeItemId !== null && activeItemId !== datum.id) {
-                    return `color-mix(in srgb, ${datum.color} 22%, transparent)`;
-                  }
-                  return datum.color;
-                },
-              }),
-            ],
-          }),
-        ],
-        focus: focusGroupAngle,
-        tooltip: {
-          use: tooltip,
-          content: (points) => {
-            const point = points[0];
-            if (!point) {
-              return { rows: [] };
-            }
-            const pct = percentFor(point.datum.value);
-            const rows = [
-              {
-                label: "Amount",
-                value: `${formatValueWithPrivacy(formatCurrency(point.datum.value), isPrivacyMode)}`,
-              },
-              {
-                label: percentBasis?.label
-                  ? `Share ${percentBasis.label}`
-                  : "Share",
-                value:
-                  pct === null
-                    ? "—"
-                    : `${formatValueWithPrivacy(`${pct.toFixed(1)}%`, isPrivacyMode)}`,
-              },
-            ];
-            return {
-              title: point.datum.label,
-              color: point.color,
-              rows,
-            };
-          },
-        },
+      buildCategoryPieDefinition({
+        pieData,
+        activeItemId,
+        isPrivacyMode,
+        percentBasis,
+        percentFor,
       }),
     [pieData, activeItemId, isPrivacyMode, percentBasis, percentFor],
   );
@@ -314,81 +485,8 @@ export function CategoryPieChart({
   );
 
   if (!data || data.length === 0) {
-    return (
-      <Card>
-        <CardContent className="p-6">
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <p className="text-muted-foreground text-sm">
-              No transaction data available to display category breakdown.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    );
+    return <CategoryPieEmpty />;
   }
-
-  const renderRow = (item: ChartItem, highlight: boolean) => {
-    const pct = percentFor(item.value);
-    const barPct = pct === null ? 0 : Math.min(100, Math.max(0, pct));
-    const prior = item.categoryIds.flatMap((id) => {
-      const value = previousMap.get(id);
-      return value === undefined ? [] : [Math.abs(value)];
-    });
-    const delta = prior.length
-      ? item.value - prior.reduce((a, b) => a + b, 0)
-      : 0;
-    return (
-      <button
-        key={item.id}
-        type="button"
-        className={`grid min-h-10 w-full cursor-pointer grid-cols-[minmax(0,1fr)_6.75rem_3.5rem] items-center gap-x-2 rounded px-1.5 py-1 text-left transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring ${activeItemId === item.id ? "bg-muted" : ""}`}
-        onClick={() => handleCategoryClick(item)}
-        onMouseEnter={highlight ? () => setActiveItemId(item.id) : undefined}
-        onMouseLeave={highlight ? () => setActiveItemId(null) : undefined}
-        onFocus={highlight ? () => setActiveItemId(item.id) : undefined}
-        onBlur={highlight ? () => setActiveItemId(null) : undefined}
-        title={`${item.label}: ${item.count} transactions`}
-      >
-        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground sm:text-sm">
-          <span
-            aria-hidden
-            className="size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: item.color }}
-          />
-          <span className="wrap-anywhere">{item.label}</span>
-          {!!delta && !isPrivacyMode && (
-            <span
-              className="shrink-0 text-xs text-muted-foreground"
-              title={`${delta > 0 ? "Up" : "Down"} ${formatCurrency(Math.abs(delta))} vs previous period`}
-            >
-              <span aria-hidden>{delta > 0 ? "↗" : "↘"}</span>
-              <span className="sr-only">
-                {delta > 0 ? " Increases" : " Decreases"} vs previous period
-              </span>
-            </span>
-          )}
-        </span>
-        <CurrencyAmount
-          amount={item.value}
-          className="justify-end text-xs font-medium text-foreground"
-        />
-        <span className="text-right text-xs tabular-nums text-muted-foreground">
-          {pct === null
-            ? "—"
-            : formatValueWithPrivacy(`${pct.toFixed(1)}%`, isPrivacyMode)}
-        </span>
-        <span
-          aria-hidden
-          className="col-span-3 mt-1 h-1 overflow-hidden rounded-full bg-muted"
-        >
-          <span
-            className="block h-full rounded-full"
-            style={{ width: `${barPct}%`, backgroundColor: item.color }}
-          />
-        </span>
-      </button>
-    );
-  };
 
   const formattedPlaceholder = formatValueWithPrivacy(
     formatCurrency(totalAmount),
@@ -404,43 +502,31 @@ export function CategoryPieChart({
       ),
     ),
   );
+  const rowOptions = {
+    activeItemId,
+    isPrivacyMode,
+    previousMap,
+    percentFor,
+    onSelect: handleCategoryClick,
+    onActivate: setActiveItemId,
+  };
+  const visibleRows = overview.length ? overview : chartData;
+  const canExpand =
+    overview.length < chartData.length ||
+    overview.some((item) => item.categoryIds.length > 1);
 
   const content = (
     <div ref={contentRef} className="@container min-w-0">
       <div className="grid items-center gap-4 @min-[31rem]:grid-cols-[auto_minmax(0,1fr)]">
-        {/* Chart Section */}
-        <div className="flex shrink-0 items-center justify-center">
-          <div
-            className="relative mx-auto"
-            style={{ width: chartSize, height: chartSize }}
-          >
-            <Chart
-              definition={definition}
-              width={chartSize}
-              height={chartSize}
-              ariaLabel="Category breakdown"
-              onRender={handleChartRender}
-              onFocusChange={handleFocusChange}
-              onSelect={handleItemClick}
-            />
-
-            {/* Center Text */}
-            <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-              <div
-                className="font-mono font-semibold tracking-tight tabular-nums whitespace-nowrap text-foreground"
-                style={{ fontSize: centerFontSize, lineHeight: 1.1 }}
-              >
-                <CurrencyAmount
-                  amount={totalAmount}
-                  className="block whitespace-nowrap text-foreground"
-                />
-              </div>
-              <div className="mt-1 text-xs font-medium text-muted-foreground">
-                Total
-              </div>
-            </div>
-          </div>
-        </div>
+        <CategoryPieCanvas
+          definition={definition}
+          chartSize={chartSize}
+          totalAmount={totalAmount}
+          centerFontSize={centerFontSize}
+          onRender={handleChartRender}
+          onFocusChange={handleFocusChange}
+          onSelect={handleItemClick}
+        />
 
         <div className="min-w-0">
           <div className="grid grid-cols-[minmax(0,1fr)_6.75rem_3.5rem] gap-x-2 border-b border-border/65 px-1.5 pb-1.5 text-xs font-medium text-muted-foreground">
@@ -451,12 +537,15 @@ export function CategoryPieChart({
             </span>
           </div>
           <div className="divide-y divide-border/65">
-            {(overview.length ? overview : chartData).map((item) =>
-              renderRow(item, true),
+            {visibleRows.map((item) =>
+              renderCategoryLegendRow({
+                ...rowOptions,
+                item,
+                highlight: true,
+              }),
             )}
           </div>
-          {(overview.length < chartData.length ||
-            overview.some((item) => item.categoryIds.length > 1)) && (
+          {canExpand && (
             <button
               type="button"
               aria-expanded={expanded}
@@ -472,7 +561,13 @@ export function CategoryPieChart({
       </div>
       {expanded && (
         <div className="mt-2 divide-y divide-border/65 border-t border-border/65 pt-1">
-          {chartData.map((item) => renderRow(item, false))}
+          {chartData.map((item) =>
+            renderCategoryLegendRow({
+              ...rowOptions,
+              item,
+              highlight: false,
+            }),
+          )}
         </div>
       )}
     </div>
@@ -485,6 +580,20 @@ export function CategoryPieChart({
   return (
     <Card>
       <CardContent className="p-4">{content}</CardContent>
+    </Card>
+  );
+}
+
+function CategoryPieEmpty() {
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="flex flex-col items-center justify-center py-8 text-center">
+          <p className="text-muted-foreground text-sm">
+            No transaction data available to display category breakdown.
+          </p>
+        </div>
+      </CardContent>
     </Card>
   );
 }

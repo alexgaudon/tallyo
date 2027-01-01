@@ -56,6 +56,7 @@ export function KeywordPills({
           {keyword}
           <button
             type="button"
+            aria-label={`Remove ${keyword}`}
             onClick={() => removeKeyword(keyword)}
             className="ml-1 rounded-full hover:bg-muted-foreground/20"
           >

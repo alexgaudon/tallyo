@@ -35,8 +35,14 @@ export function MerchantSelect({
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const { data } = useQuery(orpc.merchants.getUserMerchants.queryOptions());
 
-  const merchants: MerchantWithKeywordsAndCategory[] = data ?? [];
-  const entities = merchants.map(({ id, name }) => ({ id, name }));
+  const merchants = useMemo<MerchantWithKeywordsAndCategory[]>(
+    () => data ?? [],
+    [data],
+  );
+  const entities = useMemo(
+    () => merchants.map(({ id, name }) => ({ id, name })),
+    [merchants],
+  );
 
   const matchingMerchantIds = useMemo(
     () =>

@@ -14,8 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { orpc, queryClient } from "@/utils/orpc";
 import { Switch } from "../ui/switch";
+import { CategoryIconField } from "./category-icon-field";
 import { CategorySelect } from "./category-select";
-import { IconPicker } from "./icon-picker";
 
 const formSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -109,22 +109,7 @@ export function CreateCategoryForm({
           )}
         />
 
-        <FormField
-          control={form.control}
-          name="icon"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Icon (optional)</FormLabel>
-              <FormControl>
-                <IconPicker
-                  value={field.value}
-                  onValueChange={field.onChange}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        <CategoryIconField control={form.control} name="icon" />
 
         <FormField
           control={form.control}

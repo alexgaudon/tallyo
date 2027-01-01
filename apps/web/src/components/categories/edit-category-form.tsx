@@ -25,7 +25,7 @@ import { getEditableParentOptions } from "@/lib/taxonomy";
 import { orpc, queryClient } from "@/utils/orpc";
 import type { Category } from "../../../../server/src/routers";
 import { Switch } from "../ui/switch";
-import { IconPicker } from "./icon-picker";
+import { CategoryIconField } from "./category-icon-field";
 
 const formSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -128,22 +128,7 @@ export function EditCategoryForm({
           )}
         />
 
-        <FormField
-          control={form.control}
-          name="icon"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Icon (optional)</FormLabel>
-              <FormControl>
-                <IconPicker
-                  value={field.value}
-                  onValueChange={field.onChange}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        <CategoryIconField control={form.control} name="icon" />
 
         <div className="space-y-4">
           <FormField

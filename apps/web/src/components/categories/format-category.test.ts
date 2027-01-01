@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@/utils/orpc", () => ({ orpc: {} }));
 
-import { formatCategoryText } from "@/components/categories/category-select";
+import { formatCategoryText } from "@/components/categories/format-category";
 
 describe("formatCategoryText", () => {
   it("returns the name when there is no parent", () => {

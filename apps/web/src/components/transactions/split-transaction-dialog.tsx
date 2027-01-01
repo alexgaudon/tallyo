@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Minus, Plus, Split } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { CategorySelect } from "@/components/categories/category-select";
 import { Button } from "@/components/ui/button";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
@@ -43,6 +43,13 @@ function formatCents(value: string): number {
   return Math.round(dollars * 100);
 }
 
+function initialSplits(): SplitItem[] {
+  return [
+    { id: "1", amount: "", categoryId: null },
+    { id: "2", amount: "", categoryId: null },
+  ];
+}
+
 export function SplitTransactionDialog({
   open,
   onOpenChange,
@@ -50,27 +57,41 @@ export function SplitTransactionDialog({
   queryKey,
   onSuccess,
 }: SplitTransactionDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[500px]">
+        {transaction ? (
+          <SplitTransactionForm
+            key={`${transaction.id}-${open ? "open" : "closed"}`}
+            transaction={transaction}
+            queryKey={queryKey}
+            onClose={() => onOpenChange(false)}
+            onSuccess={onSuccess}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SplitTransactionForm({
+  transaction,
+  queryKey,
+  onClose,
+  onSuccess,
+}: {
+  transaction: Transaction;
+  queryKey: readonly unknown[];
+  onClose: () => void;
+  onSuccess?: () => void;
+}) {
   const queryClient = useQueryClient();
-  const [splits, setSplits] = useState<SplitItem[]>([
-    { id: "1", amount: "", categoryId: null },
-    { id: "2", amount: "", categoryId: null },
-  ]);
+  const [splits, setSplits] = useState<SplitItem[]>(initialSplits);
   const [error, setError] = useState<string | null>(null);
 
-  const originalAmount = transaction?.amount ?? 0;
+  const originalAmount = transaction.amount;
   const isExpense = originalAmount < 0;
   const displayAmount = Math.abs(originalAmount);
-
-  // Reset splits when transaction changes or dialog opens
-  useEffect(() => {
-    if (open && transaction) {
-      setSplits([
-        { id: "1", amount: "", categoryId: null },
-        { id: "2", amount: "", categoryId: null },
-      ]);
-      setError(null);
-    }
-  }, [open, transaction?.id, transaction]);
 
   const totalSplitCents = useMemo(
     () => splits.reduce((sum, split) => sum + formatCents(split.amount), 0),
@@ -89,23 +110,14 @@ export function SplitTransactionDialog({
     orpc.transactions.splitTransaction.mutationOptions({
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey });
-        onOpenChange(false);
-        resetSplits();
+        onClose();
         onSuccess?.();
       },
-      onError: (error) => {
-        setError(error.message);
+      onError: (mutationError) => {
+        setError(mutationError.message);
       },
     }),
   );
-
-  const resetSplits = () => {
-    setSplits([
-      { id: "1", amount: "", categoryId: null },
-      { id: "2", amount: "", categoryId: null },
-    ]);
-    setError(null);
-  };
 
   const handleAddSplit = () => {
     setSplits((prev) => [
@@ -150,7 +162,7 @@ export function SplitTransactionDialog({
   };
 
   const handleSubmit = async () => {
-    if (!transaction || !isValid) return;
+    if (!isValid) return;
 
     // Apply the sign from the original transaction to all splits
     const sign = isExpense ? -1 : 1;
@@ -165,154 +177,140 @@ export function SplitTransactionDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(open) => {
-        onOpenChange(open);
-        if (!open) resetSplits();
-      }}
-    >
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Split className="h-5 w-5" />
-            Split transaction
-          </DialogTitle>
-          <DialogDescription>
-            Split this {isExpense ? "expense" : "income"} into multiple parts
-            with different categories. Enter positive amounts - the sign will be
-            applied automatically.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <Split className="h-5 w-5" />
+          Split transaction
+        </DialogTitle>
+        <DialogDescription>
+          Split this {isExpense ? "expense" : "income"} into multiple parts with
+          different categories. Enter positive amounts - the sign will be
+          applied automatically.
+        </DialogDescription>
+      </DialogHeader>
 
-        <div className="space-y-4 py-4">
-          {/* Original transaction summary */}
-          <div className="space-y-1 rounded-lg bg-muted/50 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">
-                Original amount
-              </span>
-              <CurrencyAmount
-                amount={originalAmount}
-                className="font-semibold"
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">
-                Remaining to allocate
-              </span>
-              <CurrencyAmount
-                amount={remainingCents * (isExpense ? -1 : 1)}
-                className={`font-semibold ${remainingCents === 0 ? "text-income" : "text-expense"}`}
-              />
-            </div>
+      <div className="space-y-4 py-4">
+        {/* Original transaction summary */}
+        <div className="space-y-1 rounded-lg bg-muted/50 p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted-foreground">
+              Original amount
+            </span>
+            <CurrencyAmount amount={originalAmount} className="font-semibold" />
           </div>
-
-          {/* Splits */}
-          <div className="space-y-3">
-            {splits.map((split, index) => (
-              <div
-                key={split.id}
-                className="flex items-start gap-2 p-3 border rounded-lg"
-              >
-                <div className="flex-1 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Split {index + 1}
-                    </span>
-                    {splits.length > 2 && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6"
-                        onClick={() => handleRemoveSplit(split.id)}
-                      >
-                        <Minus className="h-3 w-3" />
-                      </Button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
-                        $
-                      </span>
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        value={split.amount}
-                        onChange={(e) =>
-                          handleAmountChange(split.id, e.target.value)
-                        }
-                        placeholder="0.00"
-                        className="pl-6"
-                      />
-                    </div>
-                  </div>
-
-                  <CategorySelect
-                    value={split.categoryId}
-                    onValueChange={(categoryId) =>
-                      handleCategoryChange(split.id, categoryId)
-                    }
-                    placeholder="Select category..."
-                    className="w-full"
-                    allowNull
-                  />
-                </div>
-              </div>
-            ))}
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted-foreground">
+              Remaining to allocate
+            </span>
+            <CurrencyAmount
+              amount={remainingCents * (isExpense ? -1 : 1)}
+              className={`font-semibold ${remainingCents === 0 ? "text-income" : "text-expense"}`}
+            />
           </div>
-
-          {/* Add split button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleAddSplit}
-            className="w-full"
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            Add another split
-          </Button>
-
-          {/* Error message */}
-          {error && (
-            <div className="rounded-md bg-expense-muted px-3 py-2 text-sm text-expense">
-              {error}
-            </div>
-          )}
-
-          {/* Validation messages */}
-          {!isValid && !error && (
-            <div className="text-sm text-muted-foreground">
-              {splits.length < 2 && "At least 2 splits are required."}
-              {splits.length >= 2 && totalSplitCents !== displayAmount && (
-                <>
-                  Split amounts must sum to{" "}
-                  <CurrencyAmount amount={originalAmount} /> (currently{" "}
-                  <CurrencyAmount
-                    amount={totalSplitCents * (isExpense ? -1 : 1)}
-                  />
-                  ).
-                </>
-              )}
-            </div>
-          )}
         </div>
 
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isPending}
-          >
-            Cancel
-          </Button>
-          <Button onClick={handleSubmit} disabled={!isValid || isPending}>
-            {isPending ? "Splitting..." : "Split transaction"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        {/* Splits */}
+        <div className="space-y-3">
+          {splits.map((split, index) => (
+            <div
+              key={split.id}
+              className="flex items-start gap-2 p-3 border rounded-lg"
+            >
+              <div className="flex-1 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Split {index + 1}
+                  </span>
+                  {splits.length > 2 && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove split ${index + 1}`}
+                      className="h-6 w-6"
+                      onClick={() => handleRemoveSplit(split.id)}
+                    >
+                      <Minus className="h-3 w-3" />
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
+                      $
+                    </span>
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={split.amount}
+                      onChange={(e) =>
+                        handleAmountChange(split.id, e.target.value)
+                      }
+                      placeholder="0.00"
+                      className="pl-6"
+                    />
+                  </div>
+                </div>
+
+                <CategorySelect
+                  value={split.categoryId}
+                  onValueChange={(categoryId) =>
+                    handleCategoryChange(split.id, categoryId)
+                  }
+                  placeholder="Select category..."
+                  className="w-full"
+                  allowNull
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Add split button */}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleAddSplit}
+          className="w-full"
+        >
+          <Plus className="mr-2 h-4 w-4" />
+          Add another split
+        </Button>
+
+        {/* Error message */}
+        {error && (
+          <div className="rounded-md bg-expense-muted px-3 py-2 text-sm text-expense">
+            {error}
+          </div>
+        )}
+
+        {/* Validation messages */}
+        {!isValid && !error && (
+          <div className="text-sm text-muted-foreground">
+            {splits.length < 2 && "At least 2 splits are required."}
+            {splits.length >= 2 && totalSplitCents !== displayAmount && (
+              <>
+                Split amounts must sum to{" "}
+                <CurrencyAmount amount={originalAmount} /> (currently{" "}
+                <CurrencyAmount
+                  amount={totalSplitCents * (isExpense ? -1 : 1)}
+                />
+                ).
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose} disabled={isPending}>
+          Cancel
+        </Button>
+        <Button onClick={handleSubmit} disabled={!isValid || isPending}>
+          {isPending ? "Splitting..." : "Split transaction"}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

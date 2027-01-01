@@ -20,9 +20,9 @@ export function ConfirmPassword({
 
       // Pass the generated token to the parent component
       onConfirm(tokenRes.token);
-      setIsLoading(false);
     } catch (_error) {
       toast.error("An unexpected error occurred");
+    } finally {
       setIsLoading(false);
     }
   };

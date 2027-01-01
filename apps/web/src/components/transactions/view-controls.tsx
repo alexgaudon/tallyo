@@ -49,7 +49,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useDebounce } from "@/hooks/use-debounce";
+import { useDebouncedField } from "@/hooks/use-debounced-field";
 import { canUseScopedShortcut } from "@/lib/ledger-keyboard";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSession } from "@/lib/auth-client";
@@ -101,6 +101,48 @@ function Segmented<T extends string>({
         </button>
       ))}
     </fieldset>
+  );
+}
+
+function parseSearchText(text: string): string | undefined {
+  return text.trim() ? text : undefined;
+}
+
+function formatSearchText(value: string | undefined): string {
+  return value ?? "";
+}
+
+function parseAmountText(text: string): number | undefined {
+  if (text.trim() === "") return undefined;
+  const parsed = Number(text);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+function formatAmountText(value: number | undefined): string {
+  return value !== undefined ? String(value) : "";
+}
+
+function SortSelect({
+  value,
+  onChange,
+}: {
+  value: ViewSearch["sort"];
+  onChange: (value: ViewSearch["sort"]) => void;
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => onChange(next as ViewSearch["sort"])}
+    >
+      <SelectTrigger className="h-9 w-[10.5rem]" aria-label="Sort">
+        <ArrowUpDown className="h-3.5 w-3.5 opacity-60" />
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="date">Newest first</SelectItem>
+        <SelectItem value="amount">Largest first</SelectItem>
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -252,6 +294,115 @@ function ReportsViewControls() {
   );
 }
 
+function ActiveFilterChips({
+  chips,
+  onUpdate,
+}: {
+  chips: ReturnType<typeof getViewFilterChips>;
+  onUpdate: (updates: Partial<ViewSearch>) => void;
+}) {
+  if (chips.length === 0) return null;
+  return (
+    <div
+      aria-label="Active filters"
+      className="flex min-w-0 flex-wrap items-center gap-1.5"
+    >
+      {chips.map((chip) => (
+        <FilterChip
+          key={chip.key}
+          label={chip.label}
+          removeLabel={`Remove ${chip.label}`}
+          onRemove={() => onUpdate(chip.clear)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function TransactionDateFields({
+  search,
+  onUpdate,
+}: {
+  search: ViewSearch;
+  onUpdate: (updates: Partial<ViewSearch>) => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <Input
+        type="date"
+        value={search.from ?? ""}
+        onChange={(event) =>
+          onUpdate({ from: event.target.value || undefined })
+        }
+        className="h-9 w-[10.5rem] max-w-full"
+        aria-label="Start date"
+      />
+      <span className="text-muted-foreground">–</span>
+      <Input
+        type="date"
+        value={search.to ?? ""}
+        onChange={(event) => onUpdate({ to: event.target.value || undefined })}
+        className="h-9 w-[10.5rem] max-w-full"
+        aria-label="End date"
+      />
+    </div>
+  );
+}
+
+function ReviewStateFilter({
+  review,
+  onChange,
+  outstandingCount,
+}: {
+  review: ViewSearch["review"];
+  onChange: (review: ViewSearch["review"]) => void;
+  outstandingCount?: number;
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <Segmented
+        label="Review state"
+        value={review}
+        onChange={onChange}
+        options={[
+          { value: "all", label: "All transactions" },
+          { value: "unreviewed", label: "To review" },
+          { value: "reviewed", label: "Reviewed" },
+        ]}
+      />
+      {typeof outstandingCount === "number" ? (
+        <Badge
+          variant={outstandingCount > 0 ? "warning" : "secondary"}
+          className="h-7 rounded-full px-2.5"
+          title="Unreviewed transactions across all dates"
+          aria-label={`${outstandingCount} ${
+            outstandingCount === 1 ? "transaction" : "transactions"
+          } to review across all dates`}
+        >
+          <span className="whitespace-nowrap">
+            <span className="tabular-nums">{outstandingCount}</span> to review
+          </span>
+        </Badge>
+      ) : null}
+    </div>
+  );
+}
+
+function ToolbarResultCount({
+  isUpdating,
+  resultCount,
+}: {
+  isUpdating: boolean;
+  resultCount?: number;
+}) {
+  const label = isUpdating
+    ? "Updating…"
+    : resultCount !== undefined
+      ? `${resultCount} ${resultCount === 1 ? "result" : "results"}`
+      : null;
+  return <span role="status">{label}</span>;
+}
+
 interface TransactionsToolbarProps {
   search: ViewSearch;
   onUpdate: (updates: Partial<ViewSearch>) => void;
@@ -335,89 +486,27 @@ function TransactionsToolbar({
     [search, categoryNames, merchantNames, ruleNames],
   );
 
-  const [text, setText] = useState(search.q ?? "");
-  const debouncedText = useDebounce(text, 300);
-  const lastTextRef = useRef(search.q ?? "");
-
-  useEffect(() => {
-    // Ignore a stale debounced value while the input is being reset from the
-    // URL (for example when the search chip is removed).
-    if (debouncedText !== text) return;
-    const next = debouncedText.trim() ? debouncedText : undefined;
-    if ((next ?? "") === lastTextRef.current) return;
-    lastTextRef.current = next ?? "";
-    onUpdate({ q: next });
-  }, [debouncedText, text, onUpdate]);
-
-  useEffect(() => {
-    const next = search.q ?? "";
-    if (next === lastTextRef.current) return;
-    lastTextRef.current = next;
-    setText(next);
-  }, [search.q]);
-
-  const [minInput, setMinInput] = useState(
-    search.min !== undefined ? String(search.min) : "",
+  const [text, setText] = useDebouncedField(
+    search.q,
+    parseSearchText,
+    formatSearchText,
+    (q) => onUpdate({ q }),
   );
-  const [maxInput, setMaxInput] = useState(
-    search.max !== undefined ? String(search.max) : "",
+  const [minInput, setMinInput] = useDebouncedField(
+    search.min,
+    parseAmountText,
+    formatAmountText,
+    (min) => onUpdate({ min }),
   );
-  const debouncedMin = useDebounce(minInput, 300);
-  const debouncedMax = useDebounce(maxInput, 300);
-  const lastMinRef = useRef<number | undefined>(search.min);
-  const lastMaxRef = useRef<number | undefined>(search.max);
-
-  useEffect(() => {
-    if (debouncedMin !== minInput) return;
-    const parsed =
-      debouncedMin.trim() === "" ? undefined : Number(debouncedMin);
-    const value =
-      parsed !== undefined && Number.isNaN(parsed) ? undefined : parsed;
-    if (value === lastMinRef.current) return;
-    lastMinRef.current = value;
-    onUpdate({ min: value });
-  }, [debouncedMin, minInput, onUpdate]);
-
-  useEffect(() => {
-    if (debouncedMax !== maxInput) return;
-    const parsed =
-      debouncedMax.trim() === "" ? undefined : Number(debouncedMax);
-    const value =
-      parsed !== undefined && Number.isNaN(parsed) ? undefined : parsed;
-    if (value === lastMaxRef.current) return;
-    lastMaxRef.current = value;
-    onUpdate({ max: value });
-  }, [debouncedMax, maxInput, onUpdate]);
-
-  useEffect(() => {
-    if (search.min === lastMinRef.current) return;
-    lastMinRef.current = search.min;
-    setMinInput(search.min !== undefined ? String(search.min) : "");
-  }, [search.min]);
-
-  useEffect(() => {
-    if (search.max === lastMaxRef.current) return;
-    lastMaxRef.current = search.max;
-    setMaxInput(search.max !== undefined ? String(search.max) : "");
-  }, [search.max]);
+  const [maxInput, setMaxInput] = useDebouncedField(
+    search.max,
+    parseAmountText,
+    formatAmountText,
+    (max) => onUpdate({ max }),
+  );
 
   const isMobile = useIsMobile();
-  const activeFilters =
-    chips.length > 0 ? (
-      <div
-        aria-label="Active filters"
-        className="flex min-w-0 flex-wrap items-center gap-1.5"
-      >
-        {chips.map((chip) => (
-          <FilterChip
-            key={chip.key}
-            label={chip.label}
-            removeLabel={`Remove ${chip.label}`}
-            onRemove={() => onUpdate(chip.clear)}
-          />
-        ))}
-      </div>
-    ) : null;
+  const activeFilters = <ActiveFilterChips chips={chips} onUpdate={onUpdate} />;
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -437,54 +526,12 @@ function TransactionsToolbar({
         }
         filters={
           <>
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <Input
-                type="date"
-                value={search.from ?? ""}
-                onChange={(event) =>
-                  onUpdate({ from: event.target.value || undefined })
-                }
-                className="h-9 w-[10.5rem] max-w-full"
-                aria-label="Start date"
-              />
-              <span className="text-muted-foreground">–</span>
-              <Input
-                type="date"
-                value={search.to ?? ""}
-                onChange={(event) =>
-                  onUpdate({ to: event.target.value || undefined })
-                }
-                className="h-9 w-[10.5rem] max-w-full"
-                aria-label="End date"
-              />
-            </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <Segmented
-                label="Review state"
-                value={search.review}
-                onChange={(review) => onUpdate({ review })}
-                options={[
-                  { value: "all", label: "All transactions" },
-                  { value: "unreviewed", label: "To review" },
-                  { value: "reviewed", label: "Reviewed" },
-                ]}
-              />
-              {typeof outstandingCount === "number" ? (
-                <Badge
-                  variant={outstandingCount > 0 ? "warning" : "secondary"}
-                  className="h-7 rounded-full px-2.5"
-                  title="Unreviewed transactions across all dates"
-                  aria-label={`${outstandingCount} ${
-                    outstandingCount === 1 ? "transaction" : "transactions"
-                  } to review across all dates`}
-                >
-                  <span className="whitespace-nowrap">
-                    <span className="tabular-nums">{outstandingCount}</span> to
-                    review
-                  </span>
-                </Badge>
-              ) : null}
-            </div>
+            <TransactionDateFields search={search} onUpdate={onUpdate} />
+            <ReviewStateFilter
+              review={search.review}
+              onChange={(review) => onUpdate({ review })}
+              outstandingCount={outstandingCount}
+            />
             <AdvancedFilters
               search={search}
               onUpdate={onUpdate}
@@ -497,30 +544,16 @@ function TransactionsToolbar({
           </>
         }
         sort={
-          <Select
+          <SortSelect
             value={search.sort}
-            onValueChange={(value) =>
-              onUpdate({ sort: value as ViewSearch["sort"] })
-            }
-          >
-            <SelectTrigger className="h-9 w-[10.5rem]" aria-label="Sort">
-              <ArrowUpDown className="h-3.5 w-3.5 opacity-60" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="date">Newest first</SelectItem>
-              <SelectItem value="amount">Largest first</SelectItem>
-            </SelectContent>
-          </Select>
+            onChange={(sort) => onUpdate({ sort })}
+          />
         }
         count={
-          <span role="status">
-            {isUpdating
-              ? "Updating…"
-              : resultCount !== undefined
-                ? `${resultCount} ${resultCount === 1 ? "result" : "results"}`
-                : null}
-          </span>
+          <ToolbarResultCount
+            isUpdating={isUpdating}
+            resultCount={resultCount}
+          />
         }
         actions={
           hasActiveViewFilters(search) ? (
@@ -811,71 +844,24 @@ function ViewControlsForm({
     };
   }, [search.from, search.to]);
 
-  const [text, setText] = useState(search.q ?? "");
-  const debouncedText = useDebounce(text, 300);
-  const lastTextRef = useRef(search.q ?? "");
-
-  useEffect(() => {
-    // Ignore a stale debounced value while the input is being reset from the
-    // URL (for example when the search chip is removed).
-    if (debouncedText !== text) return;
-    const next = debouncedText.trim() ? debouncedText : undefined;
-    if ((next ?? "") === lastTextRef.current) return;
-    lastTextRef.current = next ?? "";
-    onUpdate({ q: next });
-  }, [debouncedText, text, onUpdate]);
-
-  useEffect(() => {
-    const next = search.q ?? "";
-    if (next === lastTextRef.current) return;
-    lastTextRef.current = next;
-    setText(next);
-  }, [search.q]);
-
-  const [minInput, setMinInput] = useState(
-    search.min !== undefined ? String(search.min) : "",
+  const [text, setText] = useDebouncedField(
+    search.q,
+    parseSearchText,
+    formatSearchText,
+    (q) => onUpdate({ q }),
   );
-  const [maxInput, setMaxInput] = useState(
-    search.max !== undefined ? String(search.max) : "",
+  const [minInput, setMinInput] = useDebouncedField(
+    search.min,
+    parseAmountText,
+    formatAmountText,
+    (min) => onUpdate({ min }),
   );
-  const debouncedMin = useDebounce(minInput, 300);
-  const debouncedMax = useDebounce(maxInput, 300);
-  const lastMinRef = useRef<number | undefined>(search.min);
-  const lastMaxRef = useRef<number | undefined>(search.max);
-
-  useEffect(() => {
-    if (debouncedMin !== minInput) return;
-    const parsed =
-      debouncedMin.trim() === "" ? undefined : Number(debouncedMin);
-    const value =
-      parsed !== undefined && Number.isNaN(parsed) ? undefined : parsed;
-    if (value === lastMinRef.current) return;
-    lastMinRef.current = value;
-    onUpdate({ min: value });
-  }, [debouncedMin, minInput, onUpdate]);
-
-  useEffect(() => {
-    if (debouncedMax !== maxInput) return;
-    const parsed =
-      debouncedMax.trim() === "" ? undefined : Number(debouncedMax);
-    const value =
-      parsed !== undefined && Number.isNaN(parsed) ? undefined : parsed;
-    if (value === lastMaxRef.current) return;
-    lastMaxRef.current = value;
-    onUpdate({ max: value });
-  }, [debouncedMax, maxInput, onUpdate]);
-
-  useEffect(() => {
-    if (search.min === lastMinRef.current) return;
-    lastMinRef.current = search.min;
-    setMinInput(search.min !== undefined ? String(search.min) : "");
-  }, [search.min]);
-
-  useEffect(() => {
-    if (search.max === lastMaxRef.current) return;
-    lastMaxRef.current = search.max;
-    setMaxInput(search.max !== undefined ? String(search.max) : "");
-  }, [search.max]);
+  const [maxInput, setMaxInput] = useDebouncedField(
+    search.max,
+    parseAmountText,
+    formatAmountText,
+    (max) => onUpdate({ max }),
+  );
 
   const [expanded, setExpanded] = useState(false);
   const activeCount = countActiveFilters(search);
@@ -940,21 +926,10 @@ function ViewControlsForm({
               { value: "expense", label: "Expense" },
             ]}
           />
-          <Select
+          <SortSelect
             value={search.sort}
-            onValueChange={(value) =>
-              onUpdate({ sort: value as ViewSearch["sort"] })
-            }
-          >
-            <SelectTrigger className="h-9 w-[10.5rem]" aria-label="Sort">
-              <ArrowUpDown className="h-3.5 w-3.5 opacity-60" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="date">Newest first</SelectItem>
-              <SelectItem value="amount">Largest first</SelectItem>
-            </SelectContent>
-          </Select>
+            onChange={(sort) => onUpdate({ sort })}
+          />
           <FilterChip
             label={
               <>

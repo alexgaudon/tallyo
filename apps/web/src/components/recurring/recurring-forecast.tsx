@@ -271,6 +271,179 @@ function RuleLink({
   );
 }
 
+function ForecastTotals({
+  summary,
+  days,
+}: {
+  summary: NonNullable<UpcomingForecast["summary"]>;
+  days: ForecastHorizonDays;
+}) {
+  return (
+    <section
+      aria-label="Expected totals"
+      className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-border/70 bg-muted/20 p-4"
+    >
+      <div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 className="text-xs font-semibold text-muted-foreground">
+            Expected net · next {days} days
+          </h3>
+          {summary.estimated ? (
+            <span className="text-xs text-muted-foreground">
+              ≈ includes estimated amounts
+            </span>
+          ) : null}
+        </div>
+        <div className="mt-1.5">
+          <ForecastAmount
+            amount={summary.net}
+            showColor
+            amountClassName="text-3xl font-semibold tracking-tight"
+          />
+        </div>
+      </div>
+      <dl className="flex flex-wrap items-end gap-x-6 gap-y-2">
+        <div>
+          <dt className="text-xs text-muted-foreground">Expected income</dt>
+          <dd className="mt-0.5">
+            <ForecastAmount
+              amount={summary.income}
+              amountClassName="text-base font-semibold"
+            />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Expected spending</dt>
+          <dd className="mt-0.5">
+            <ForecastAmount
+              amount={-summary.outgoing}
+              amountClassName="text-base font-semibold"
+            />
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+function ForecastOccurrence({
+  item,
+}: {
+  item: UpcomingForecast["items"][number];
+}) {
+  const excluded = item.status !== "projected";
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2.5">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <RuleLink item={item} muted={excluded} />
+          {item.status !== "projected" ? (
+            <StatusChip status={item.status} />
+          ) : null}
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <span>{cadenceLabel(item.unit, item.interval)}</span>
+          {item.matchedTransactionId ? (
+            <Link
+              to="/transactions"
+              search={{ transactionId: item.matchedTransactionId }}
+              className="underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Matched transaction
+            </Link>
+          ) : null}
+        </div>
+      </div>
+      <ForecastAmount
+        amount={item.amount}
+        estimated={item.isAmountEstimated}
+        muted={excluded}
+      />
+    </li>
+  );
+}
+
+function ForecastDayGroup({
+  group,
+  days,
+  todayLabel,
+  isPast,
+  showTodayMarker,
+}: {
+  group: {
+    date: string;
+    items: UpcomingForecast["items"][number][];
+  };
+  days: ForecastHorizonDays;
+  todayLabel: string;
+  isPast: boolean;
+  showTodayMarker: boolean;
+}) {
+  return (
+    <Fragment>
+      {showTodayMarker ? (
+        <li
+          aria-label={`Today, ${todayLabel}`}
+          className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-4"
+        >
+          <div className="pt-2 text-right text-xs font-semibold text-primary">
+            Today
+          </div>
+          <div className="relative border-l border-border/70 py-2 pl-4">
+            <span className="absolute top-1/2 -left-[4.5px] size-2 -translate-y-1/2 rounded-full bg-primary ring-4 ring-card" />
+            <span className="text-[11px] font-medium text-primary">
+              {todayLabel}
+            </span>
+          </div>
+        </li>
+      ) : null}
+      <li
+        aria-labelledby={`occurrences-${days}-${group.date}`}
+        className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-4"
+      >
+        <div className="pt-3 text-right">
+          <time
+            id={`occurrences-${days}-${group.date}`}
+            dateTime={group.date}
+            className={cn(
+              "block text-sm font-semibold tabular-nums",
+              isPast ? "text-muted-foreground" : "text-foreground",
+            )}
+          >
+            {format(parseISO(group.date), "MMM d")}
+          </time>
+          <span className="block text-[11px] text-muted-foreground">
+            {occurrenceCountdown(group.date)}
+          </span>
+        </div>
+        <div className="relative border-l border-border/70 pb-1 pl-4">
+          <span
+            className={cn(
+              "absolute top-[1.1rem] -left-[4.5px] size-2 rounded-full ring-4 ring-card",
+              isPast ? "bg-border" : "bg-primary/70",
+            )}
+          />
+          <ul className="divide-y divide-border/50">
+            {group.items.map((item) => (
+              <ForecastOccurrence key={item.key} item={item} />
+            ))}
+          </ul>
+        </div>
+      </li>
+    </Fragment>
+  );
+}
+
+function getForecastEmptyState(
+  isPending: boolean,
+  isError: boolean,
+  days: ForecastHorizonDays,
+) {
+  if (isPending) return "Loading upcoming transactions…";
+  if (isError) return "Couldn’t load upcoming transactions.";
+  return `No recurring transactions are due in the next ${days} days.`;
+}
+
 /**
  * Unpaid forecast for the selected horizon. Occurrences follow a chronological
  * timeline with a Today divider: recorded and overdue items sit muted above it,
@@ -297,6 +470,7 @@ export function RecurringOccurrences() {
       group.date < today ||
       group.items.some((item) => item.status !== "projected"),
   );
+  const emptyLabel = getForecastEmptyState(isPending, isError, days);
 
   return (
     <Panel
@@ -306,165 +480,30 @@ export function RecurringOccurrences() {
       description={`Expected recurring cash flow for the next ${days} days. Rules never create transactions.`}
       actions={<HorizonSwitcher days={days} onChange={setDays} />}
     >
-      {summary ? (
-        <section
-          aria-label="Expected totals"
-          className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-border/70 bg-muted/20 p-4"
-        >
-          <div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="text-xs font-semibold text-muted-foreground">
-                Expected net · next {days} days
-              </h3>
-              {summary.estimated ? (
-                <span className="text-xs text-muted-foreground">
-                  ≈ includes estimated amounts
-                </span>
-              ) : null}
-            </div>
-            <div className="mt-1.5">
-              <ForecastAmount
-                amount={summary.net}
-                showColor
-                amountClassName="text-3xl font-semibold tracking-tight"
-              />
-            </div>
-          </div>
-          <dl className="flex flex-wrap items-end gap-x-6 gap-y-2">
-            <div>
-              <dt className="text-xs text-muted-foreground">Expected income</dt>
-              <dd className="mt-0.5">
-                <ForecastAmount
-                  amount={summary.income}
-                  amountClassName="text-base font-semibold"
-                />
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">
-                Expected spending
-              </dt>
-              <dd className="mt-0.5">
-                <ForecastAmount
-                  amount={-summary.outgoing}
-                  amountClassName="text-base font-semibold"
-                />
-              </dd>
-            </div>
-          </dl>
-        </section>
-      ) : null}
+      {summary ? <ForecastTotals summary={summary} days={days} /> : null}
 
       {isPending || isError ? (
-        <p className="py-6 text-sm text-muted-foreground">
-          {isPending
-            ? "Loading upcoming transactions…"
-            : "Couldn’t load upcoming transactions."}
-        </p>
+        <p className="py-6 text-sm text-muted-foreground">{emptyLabel}</p>
       ) : items.length === 0 ? (
         <EmptyState
           icon={<CalendarClock className="size-8" />}
           title="Nothing scheduled"
-          description={`No recurring transactions are due in the next ${days} days.`}
+          description={emptyLabel}
           bordered={false}
         />
       ) : (
         <div className="space-y-4">
           <ol className="space-y-0" aria-label="Recurring forecast timeline">
-            {groups.map((group, index) => {
-              const isPast = group.date < today;
-              const showTodayMarker = index === firstUpcomingIndex;
-              return (
-                <Fragment key={group.date}>
-                  {showTodayMarker ? (
-                    <li
-                      aria-label={`Today, ${todayLabel}`}
-                      className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-4"
-                    >
-                      <div className="pt-2 text-right text-xs font-semibold text-primary">
-                        Today
-                      </div>
-                      <div className="relative border-l border-border/70 py-2 pl-4">
-                        <span className="absolute top-1/2 -left-[4.5px] size-2 -translate-y-1/2 rounded-full bg-primary ring-4 ring-card" />
-                        <span className="text-[11px] font-medium text-primary">
-                          {todayLabel}
-                        </span>
-                      </div>
-                    </li>
-                  ) : null}
-                  <li
-                    aria-labelledby={`occurrences-${days}-${group.date}`}
-                    className="grid grid-cols-[4.75rem_minmax(0,1fr)] gap-x-4"
-                  >
-                    <div className="pt-3 text-right">
-                      <time
-                        id={`occurrences-${days}-${group.date}`}
-                        dateTime={group.date}
-                        className={cn(
-                          "block text-sm font-semibold tabular-nums",
-                          isPast ? "text-muted-foreground" : "text-foreground",
-                        )}
-                      >
-                        {format(parseISO(group.date), "MMM d")}
-                      </time>
-                      <span className="block text-[11px] text-muted-foreground">
-                        {occurrenceCountdown(group.date)}
-                      </span>
-                    </div>
-                    <div className="relative border-l border-border/70 pb-1 pl-4">
-                      <span
-                        className={cn(
-                          "absolute top-[1.1rem] -left-[4.5px] size-2 rounded-full ring-4 ring-card",
-                          isPast ? "bg-border" : "bg-primary/70",
-                        )}
-                      />
-                      <ul className="divide-y divide-border/50">
-                        {group.items.map((item) => {
-                          const excluded = item.status !== "projected";
-                          return (
-                            <li
-                              key={item.key}
-                              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2.5"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                  <RuleLink item={item} muted={excluded} />
-                                  {item.status !== "projected" ? (
-                                    <StatusChip status={item.status} />
-                                  ) : null}
-                                </div>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                                  <span>
-                                    {cadenceLabel(item.unit, item.interval)}
-                                  </span>
-                                  {item.matchedTransactionId ? (
-                                    <Link
-                                      to="/transactions"
-                                      search={{
-                                        transactionId:
-                                          item.matchedTransactionId,
-                                      }}
-                                      className="underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                                    >
-                                      Matched transaction
-                                    </Link>
-                                  ) : null}
-                                </div>
-                              </div>
-                              <ForecastAmount
-                                amount={item.amount}
-                                estimated={item.isAmountEstimated}
-                                muted={excluded}
-                              />
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  </li>
-                </Fragment>
-              );
-            })}
+            {groups.map((group, index) => (
+              <ForecastDayGroup
+                key={group.date}
+                group={group}
+                days={days}
+                todayLabel={todayLabel}
+                isPast={group.date < today}
+                showTodayMarker={index === firstUpcomingIndex}
+              />
+            ))}
           </ol>
 
           <p className="text-xs text-muted-foreground">

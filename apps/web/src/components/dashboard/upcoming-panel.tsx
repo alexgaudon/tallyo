@@ -6,13 +6,158 @@ import { ComparisonBadge } from "@/components/dashboard/comparison-badge";
 import { CurrencyAmount } from "@/components/ui/currency-amount";
 import { useSession } from "@/lib/auth-client";
 import { percentChange } from "@/lib/period-comparison";
-import { cadenceLabel } from "@/lib/recurring";
+import { cadenceLabel, type RecurringRule } from "@/lib/recurring";
 import { cn, formatCurrency, formatValueWithPrivacy } from "@/lib/utils";
 import { orpc } from "@/utils/orpc";
 import type { MonthProjection } from "../../../../server/src/routers/dashboard";
 
 const INITIAL_ROWS = 3;
 const statusOrder = { overdue: 0, projected: 1, recorded: 2, dropped: 3 };
+
+type UpcomingItem = {
+  key: string;
+  ruleId: string;
+  name: string;
+  date: string;
+  amount: number;
+  status: "overdue" | "projected" | "recorded" | "dropped";
+  unit: RecurringRule["unit"];
+  interval: number;
+  isAmountEstimated: boolean;
+  matchedTransactionId: string | null;
+};
+
+function getOccurrenceStatusLabel(item: UpcomingItem): string {
+  if (item.status === "overdue") return "Overdue";
+  if (item.status === "recorded") {
+    return item.matchedTransactionId
+      ? "Recorded"
+      : "Recorded · multiple matches";
+  }
+  return "Upcoming";
+}
+
+function getOccurrenceStatusClass(item: UpcomingItem): string {
+  if (item.status === "overdue") return "bg-warning/10 text-warning";
+  if (item.status === "recorded") return "bg-muted text-muted-foreground";
+  return "bg-primary/10 text-primary";
+}
+
+function getUpcomingEmptyLabel(
+  isLoading: boolean,
+  isError: boolean,
+  days: number,
+) {
+  if (isLoading) return "Loading upcoming…";
+  if (isError) return "Couldn't load upcoming transactions.";
+  return `Nothing scheduled for the next ${days} days.`;
+}
+
+function UpcomingSummary({
+  summary,
+  isPrivacyMode,
+}: {
+  summary:
+    | {
+        income: number;
+        outgoing: number;
+        net: number;
+        estimated?: boolean;
+      }
+    | undefined;
+  isPrivacyMode: boolean;
+}) {
+  return (
+    <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg bg-border/65">
+      <div className="min-w-0 bg-card px-2 py-2 sm:px-3">
+        <dt className="text-[11px] font-medium text-muted-foreground">
+          Expected income
+        </dt>
+        <dd className="mt-0.5">
+          <CurrencyAmount
+            amount={summary?.income ?? 0}
+            className="text-sm font-semibold text-foreground sm:text-base"
+          />
+        </dd>
+      </div>
+      <div className="min-w-0 bg-card px-2 py-2 sm:px-3">
+        <dt className="text-[11px] font-medium text-muted-foreground">
+          Expected expenses
+        </dt>
+        <dd className="mt-0.5">
+          <CurrencyAmount
+            amount={summary?.outgoing ?? 0}
+            className="text-sm font-semibold text-foreground sm:text-base"
+          />
+        </dd>
+      </div>
+      <div className="min-w-0 bg-card px-2 py-2 sm:px-3">
+        <dt className="text-[11px] font-medium text-muted-foreground">
+          Projected net
+        </dt>
+        <dd className="mt-0.5">
+          <CurrencyAmount
+            amount={summary?.net ?? 0}
+            showColor={!isPrivacyMode}
+            className="text-sm font-semibold sm:text-base"
+          />
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function UpcomingOccurrence({ item }: { item: UpcomingItem }) {
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2">
+      <div className="min-w-0">
+        <Link
+          to="/recurring"
+          search={{ rule: item.ruleId }}
+          className="inline-flex min-h-11 items-center text-sm font-medium wrap-anywhere text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0"
+        >
+          {item.name}
+          {item.isAmountEstimated ? " ≈" : ""}
+        </Link>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          <time dateTime={item.date}>
+            {format(parseISO(item.date), "MMM d")}
+          </time>
+          <span>{cadenceLabel(item.unit, item.interval)}</span>
+          <span
+            className={cn(
+              "rounded px-1.5 py-0.5",
+              getOccurrenceStatusClass(item),
+            )}
+          >
+            {getOccurrenceStatusLabel(item)}
+          </span>
+          {item.status === "projected" ? (
+            <span
+              className="rounded bg-muted/70 px-1.5 py-0.5 text-[11px]"
+              title="No matching recorded transaction yet"
+            >
+              Unmatched
+            </span>
+          ) : null}
+          {item.matchedTransactionId ? (
+            <Link
+              to="/transactions"
+              search={{ transactionId: item.matchedTransactionId }}
+              className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0"
+            >
+              Matched transaction
+            </Link>
+          ) : null}
+        </div>
+      </div>
+      <CurrencyAmount
+        amount={item.amount}
+        className="text-sm font-medium text-foreground"
+      />
+    </li>
+  );
+}
 
 export function UpcomingPanel({
   days,
@@ -51,42 +196,7 @@ export function UpcomingPanel({
         </div>
 
         {hasForecast ? (
-          <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg bg-border/65">
-            <div className="min-w-0 bg-card px-2 py-2 sm:px-3">
-              <dt className="text-[11px] font-medium text-muted-foreground">
-                Expected income
-              </dt>
-              <dd className="mt-0.5">
-                <CurrencyAmount
-                  amount={summary?.income ?? 0}
-                  className="text-sm font-semibold text-foreground sm:text-base"
-                />
-              </dd>
-            </div>
-            <div className="min-w-0 bg-card px-2 py-2 sm:px-3">
-              <dt className="text-[11px] font-medium text-muted-foreground">
-                Expected expenses
-              </dt>
-              <dd className="mt-0.5">
-                <CurrencyAmount
-                  amount={summary?.outgoing ?? 0}
-                  className="text-sm font-semibold text-foreground sm:text-base"
-                />
-              </dd>
-            </div>
-            <div className="min-w-0 bg-card px-2 py-2 sm:px-3">
-              <dt className="text-[11px] font-medium text-muted-foreground">
-                Projected net
-              </dt>
-              <dd className="mt-0.5">
-                <CurrencyAmount
-                  amount={summary?.net ?? 0}
-                  showColor={!isPrivacyMode}
-                  className="text-sm font-semibold sm:text-base"
-                />
-              </dd>
-            </div>
-          </dl>
+          <UpcomingSummary summary={summary} isPrivacyMode={isPrivacyMode} />
         ) : null}
 
         <p className="text-xs text-muted-foreground">
@@ -96,80 +206,13 @@ export function UpcomingPanel({
 
         {items.length ? (
           <ul className="divide-y divide-border/65">
-            {(expanded ? items : items.slice(0, INITIAL_ROWS)).map((item) => {
-              const statusLabel =
-                item.status === "overdue"
-                  ? "Overdue"
-                  : item.status === "recorded"
-                    ? item.matchedTransactionId
-                      ? "Recorded"
-                      : "Recorded · multiple matches"
-                    : "Upcoming";
-              return (
-                <li
-                  key={item.key}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2"
-                >
-                  <div className="min-w-0">
-                    <Link
-                      to="/recurring"
-                      search={{ rule: item.ruleId }}
-                      className="inline-flex min-h-11 items-center text-sm font-medium wrap-anywhere text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0"
-                    >
-                      {item.name}
-                      {item.isAmountEstimated ? " ≈" : ""}
-                    </Link>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                      <time dateTime={item.date}>
-                        {format(parseISO(item.date), "MMM d")}
-                      </time>
-                      <span>{cadenceLabel(item.unit, item.interval)}</span>
-                      <span
-                        className={cn(
-                          "rounded px-1.5 py-0.5",
-                          item.status === "overdue"
-                            ? "bg-warning/10 text-warning"
-                            : item.status === "recorded"
-                              ? "bg-muted text-muted-foreground"
-                              : "bg-primary/10 text-primary",
-                        )}
-                      >
-                        {statusLabel}
-                      </span>
-                      {item.status === "projected" ? (
-                        <span
-                          className="rounded bg-muted/70 px-1.5 py-0.5 text-[11px]"
-                          title="No matching recorded transaction yet"
-                        >
-                          Unmatched
-                        </span>
-                      ) : null}
-                      {item.matchedTransactionId ? (
-                        <Link
-                          to="/transactions"
-                          search={{ transactionId: item.matchedTransactionId }}
-                          className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0"
-                        >
-                          Matched transaction
-                        </Link>
-                      ) : null}
-                    </div>
-                  </div>
-                  <CurrencyAmount
-                    amount={item.amount}
-                    className="text-sm font-medium text-foreground"
-                  />
-                </li>
-              );
-            })}
+            {(expanded ? items : items.slice(0, INITIAL_ROWS)).map((item) => (
+              <UpcomingOccurrence key={item.key} item={item as UpcomingItem} />
+            ))}
           </ul>
         ) : (
           <p className="py-1 text-sm text-muted-foreground">
-            {isLoading
-              ? "Loading upcoming…"
-              : isError
-                ? "Couldn't load upcoming transactions."
-                : `Nothing scheduled for the next ${days} days.`}
+            {getUpcomingEmptyLabel(isLoading, isError, days)}
           </p>
         )}
       </section>

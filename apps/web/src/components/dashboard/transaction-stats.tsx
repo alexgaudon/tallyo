@@ -108,7 +108,9 @@ export function TransactionStats({
                             </span>
                           </TooltipTrigger>
                           <TooltipContent>
-                            <p>{relativeCalendarLabel(transaction.date)}</p>
+                            <span>
+                              {relativeCalendarLabel(transaction.date)}
+                            </span>
                           </TooltipContent>
                         </Tooltip>
                       </>
